@@ -52,7 +52,11 @@ html.dark .pill.st-cancelled{background:#1f2937;color:#9ca3af}
 .bars i{flex:1;background:var(--b);border-radius:2px 2px 0 0;min-height:3px}.menu button{width:100%;margin:0 0 4px;padding:6px 9px;background:#fff;color:var(--ink);border:1px solid var(--line);text-align:left}
 .err{background:#fce8e6;color:var(--bad);border-radius:10px;padding:10px 12px;margin:0 0 10px}
 @media(max-width:380px){.kpi b{font-size:16px}}
-header>div{flex:1}
+header>.hdrbrand{flex:1;min-width:0}
+header .phsub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header.taphdr{cursor:pointer}
+.hdrclock{flex:0 0 auto;text-align:right;white-space:nowrap;font-weight:700;font-size:12.5px;line-height:1.35;font-variant-numeric:tabular-nums}
+.hdrclock span{display:block}.hdrclock i,.hdrclock small{display:none}
 .entry{padding:2px 0 7px;border-bottom:1px solid var(--line)}.entry:last-child{border-bottom:0}
 .entry .item{border-bottom:0;padding-bottom:2px}
 .actions{display:flex;gap:6px;margin-top:6px}.actions>*{flex:1;min-width:0}
@@ -312,6 +316,11 @@ header{background:#fff;color:var(--ink);padding:14px 30px 10px;border-bottom:1px
 .pcsub{display:block;color:var(--mut);font-size:12.5px;margin-top:1px}
 .pcsearch{display:block;width:300px;flex:0 0 300px;border-radius:99px;padding:9px 16px;background:#f4f8fd;border-color:#dbe7f7}
 .pcavatar{display:flex;flex:0 0 38px;width:38px;height:38px;border-radius:50%;background:var(--b);color:#fff;align-items:center;justify-content:center;font-weight:800}
+.hdrclock{font-size:17px;line-height:1.2;color:var(--ink)}
+.hdrclock span,.hdrclock i{display:inline;font-style:normal}
+.hdrclock small{display:block;font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--mut);margin-top:1px}
+.hdrclock small em{display:inline-block;width:7px;height:7px;border-radius:50%;background:#12805c;margin-right:5px;vertical-align:1px}
+.pcsearch{flex:0 1 300px;min-width:150px}
 main{max-width:none;padding:0 30px 40px}
 #toast{bottom:28px}
 .cal .day{min-height:84px}
@@ -365,3 +374,27 @@ main{max-width:none;padding:0 30px 40px}
 .opsec[data-box=risk] .hrow small{display:none}
 .advgraph{width:min(100%,780px);height:auto;margin:4px auto 0}
 }
+/* Add type dropdown next to Add, no button grid */
+.addrow{display:flex;align-items:center;gap:12px;margin:2px 0 10px}
+.addrow h2{font-size:24px;margin:0}
+.adddd{position:relative;margin:0;border:0;background:none;box-shadow:none;overflow:visible}
+.adddd .xpd-h{width:auto;min-width:170px;justify-content:space-between;gap:10px;background:#fff;border:2px solid var(--b);border-radius:12px;padding:9px 14px;font-size:15px;font-weight:700;color:var(--bd);box-shadow:0 4px 14px #0b57d026}
+html.dark .adddd .xpd-h{background:var(--card)}
+.adddd .xpd-h i{color:var(--bd);font-size:15px}
+.adddd.open .xpd-h i{transform:rotate(180deg)}
+.adddd .addlist{display:none;position:absolute;top:calc(100% + 6px);left:0;width:220px;max-width:80vw;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 16px 40px #12233d38;padding:6px;z-index:40}
+.adddd.open .addlist{display:block}
+.addlist .xopt{display:flex;justify-content:space-between;align-items:center;width:100%;margin:0;padding:10px 12px;border-radius:9px;background:none;color:var(--ink);font-size:15px;font-weight:500;text-align:left}
+.addlist .xopt.on{background:#e8f0fe;color:var(--bd);font-weight:700}
+html.dark .addlist .xopt.on{background:#12233f}
+#addform{scroll-margin-top:64px}
+#addform h3{margin:2px 0 4px;font-size:18px}
+@media(min-width:1024px){.addrow{margin-top:14px}.addrow h2{font-size:30px}.adddd .xpd-h{min-width:190px;padding:10px 16px;font-size:16px}}
+/* Back button: sub-pages only, small pill, save screen space */
+#backbar{max-width:720px;margin:auto;padding:8px 10px 0;display:flex;align-items:center;gap:10px}
+#backbar[hidden]{display:none}
+.backbtn{flex:0 0 auto;border-radius:99px;padding:6px 14px;font-size:14px;min-height:36px}
+#backbar .crumb{display:none;color:var(--mut);font-size:13px}
+#backbar .inlineask{flex:1;margin:0}
+@media(min-width:1024px){#backbar{margin-left:220px;max-width:none;padding:14px 30px 0}
+#backbar .crumb{display:inline}}
