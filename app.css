@@ -1,5 +1,8 @@
 :root{--b:#1765cc;--bd:#174ea6;--ink:#0a1f44;--mut:#5b6b82;--line:#d7e1f0;--bg:#f4f7fc;--card:#fff;--ok:#137333;--bad:#b3261e;--warn:#8a5a00;--warnbg:#fef3c7}
 *{box-sizing:border-box}body{margin:0;font:16px/1.4 system-ui,sans-serif;color:var(--ink);background:var(--bg);padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+/* Native >=2.0.26 root already pads by taskbar height (blue);
+   CSS safe-area again = white gap. JS adds .natin, drop it. */
+body.natin{padding:0}
 header{position:sticky;top:0;z-index:9;background:linear-gradient(135deg,var(--bd),var(--b));color:#fff;padding:9px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px}
 header b{font-size:18px}header small{display:block;opacity:.85}header button{background:#ffffff26;color:#fff;border:0}
 main{max-width:720px;margin:auto;padding:9px 10px calc(74px + env(safe-area-inset-bottom))}

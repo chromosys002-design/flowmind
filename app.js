@@ -1,5 +1,5 @@
 'use strict';
-const WEB_VER='2.0.29';const COPY='© '+new Date().getFullYear()+' ChromoSys';
+const WEB_VER='2.0.31';const COPY='© '+new Date().getFullYear()+' ChromoSys';
 function effVer(native){return verCmp(WEB_VER,native||'0')>0?WEB_VER:String(native||WEB_VER);}
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function verCmp(a,b){a=String(a||'0').split('.');b=String(b||'0').split('.');
@@ -742,7 +742,7 @@ function exportName(parts,ext){const seen={},p=[];
 if(v&&!seen[v.toLowerCase()]){seen[v.toLowerCase()]=1;p.push(v);}});
 const e=fileSlug(ext).toLowerCase()||'txt';
 return (p.length?p.join('_'):'FlowMind_Export')+'.'+e;}
-function exportMeta(name,mime){const M={pdf:'application/pdf',csv:'text/csv',json:'application/json',txt:'text/plain',png:'image/png'};
+function exportMeta(name,mime){const M={pdf:'application/pdf',csv:'text/csv',json:'application/json',txt:'text/plain',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png'};
 let n=String(name||'').trim().replace(/[^A-Za-z0-9._-]+/g,'-').replace(/^-+|-+$/g,'');
 let ext=(n.match(/\.([A-Za-z0-9]+)$/)||[])[1];ext=ext?ext.toLowerCase():'';
 if(!M[ext]){ext=Object.keys(M).find(k=>M[k]===mime)||'txt';n=(n?n.replace(/\.[^.]*$/,''):'flowmind-export')+'.'+ext;}
@@ -1030,6 +1030,8 @@ else if(sent)toast(sent+' saved '+(sent>1?'entries':'entry')+' sent'
 else if(manual)toast('Still no internet. '+queueMine(queueList(),t,uid).length+' waiting.');}
 window.addEventListener('online',()=>flushQueue());
 const nat=()=>window.FlowMindNative||null;
+try{const n0=nat();let nv0='';try{nv0=n0&&n0.nativeVersion?n0.nativeVersion():'';}catch(e){}
+if(verOk(nv0)&&verCmp(nv0,'2.0.26')>=0)document.body.classList.add('natin');}catch(e){}
 let fmBooted=false;
 window.addEventListener('error',()=>{if(fmBooted)return;
 const n=nat();if(n&&n.rollbackOta)try{n.rollbackOta();}catch(e){}});
@@ -1115,15 +1117,15 @@ r.forEach(l=>{x.fillText(l,36,y);y+=27;});y+=13;
 x.strokeStyle='#e6edf7';x.beginPath();x.moveTo(36,y-22);x.lineTo(W-36,y-22);x.stroke();});
 x.fillStyle='#5b6b82';x.font='400 18px system-ui,sans-serif';
 x.fillText('FlowMind by ChromoSys · '+COPY+'. All rights reserved.',36,H-28);
-const name=dlName([title,today()],'png'),url=cv.toDataURL('image/png'),n=nat();
+const name=dlName([title,today()],'jpg'),url=cv.toDataURL('image/jpeg',0.92),n=nat();
 if(n&&n.shareFile){let nv='';try{nv=n.nativeVersion?n.nativeVersion():'';}catch(e){}
-if(verOk(nv)&&verCmp(nv,'2.0.24')<0){toast('Picture share needs the new app install. Ask the owner.');return;}
+if(verOk(nv)&&verCmp(nv,'2.0.31')<0){toast('Picture share needs the new app install. Ask the owner.');return;}
 try{window.__fmShare=(ok,msg)=>{if(!ok)toast(msg||'Share failed. Try again.');};
-n.shareFile(name,'image/png',url.split(',')[1]);return;}catch(e){}}
-cv.toBlob(async bl=>{try{const f=new File([bl],name,{type:'image/png'});
+n.shareFile(name,'image/jpeg',url.split(',')[1]);return;}catch(e){}}
+cv.toBlob(async bl=>{try{const f=new File([bl],name,{type:'image/jpeg'});
 if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:name});return;}}catch(e){if(e&&e.name==='AbortError')return;}
 const a=document.createElement('a');a.href=URL.createObjectURL(bl);a.download=name;a.click();
-setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast('Picture saved.');},'image/png');}
+setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast('Picture saved.');},'image/jpeg',0.92);}
 function checkPendingView(){try{const n=nat();
 if(n&&n.pendingView&&n.pendingView()==='reminders'&&S.me)go('reminders');}catch(e){}}
 window.__fmPendingView=checkPendingView;
