@@ -1061,15 +1061,21 @@ cal:[{id:'1',kind:'invoice',date:today(),title:'INV-101',contactName:'Alpha Trad
 /*inside buttons never close. Boxes expanded by default; Graph stays open until manually closed*/
 const TABS=[['home','⌂','Dashboard'],['tx','⌕','Search'],['add','+','Add'],['cal','▦','Calendar'],['more','⚙','Settings']];
 function shell(){const t=S.me&&S.me.tenant;
-$('#top').innerHTML='<div><b>FlowMind</b>'+(t?'<small>'+esc(t.businessName)+(demo?' · Demo':'')
+const pcTitle={home:'Dashboard',tx:'Search',add:'Add',cal:'Calendar',more:'Settings'}[S.view]||'FlowMind';
+const pcSales=t?Math.max(0,Number(t.dailyAverageSales)||0):0;
+$('#top').innerHTML='<div><b class="phtitle">FlowMind</b><b class="pctitle">'+pcTitle+'</b>'+(t?'<small class="phsub">'+esc(t.businessName)+(demo?' · Demo':'')
 +(S.syncing?' · Syncing…':S.offline?' · Offline · Updated '+(S.updated||'')
-:S.updated?' · Updated '+S.updated:'')+'</small>':'<small>Know your cash.</small>')+'</div>'
-+'';
+:S.updated?' · Updated '+S.updated:'')+'</small><small class="pcsub">'
++(S.syncing?'Syncing…':S.offline?'Offline · Updated '+(S.updated||''):'Updated '+(S.updated||'—'))
++(pcSales?' · Sales Rs '+pcSales.toLocaleString('en-US')+'/day in IN':'')+'</small>':'<small>Know your cash.</small>')+'</div>'
++(t?'<input id="pcq" class="pcsearch" type="search" placeholder="Search name, cheque no, amount…" aria-label="Search">'
++'<span class="pcavatar" aria-hidden="true">'+esc(String(t.businessName||'F').trim().charAt(0).toUpperCase()||'F')+'</span>':'');
 const nav=$('#nav');nav.hidden=!S.me;
 const bd=S.badges||{};
-nav.innerHTML=TABS.map(x=>'<button data-a="go" data-v="'+x[0]+'" class="'+(S.view===x[0]?'on':'')+'"><span>'+x[1]
+nav.innerHTML='<div class="navbrand"><b>FlowMind</b><small>Know your cash.<br>Know your safe cheque.</small></div>'
++TABS.map(x=>'<button data-a="go" data-v="'+x[0]+'" class="'+(S.view===x[0]?'on':'')+'"><span>'+x[1]
 +(bd[x[0]]?'<i class="badge">'+bd[x[0]]+'</i>':'')+'</span>'+x[2]+'</button>').join('')
-+(t?'<div class="navbiz"><b>'+esc(t.businessName)+'</b><small>'+esc((S.me.user&&S.me.user.email)||'')+'</small></div>':'');
++(t?'<div class="navbiz"><b>'+esc(t.businessName)+'</b><small>'+esc(statusWord((S.me.user&&S.me.user.role)||''))+' · '+esc(t.currency||'LKR')+' · App '+WEB_VER+'</small></div>':'');
 /* Bottom Add only (no floating +): tap or long-press opens Add type expand. */
 const addBtn=nav.querySelector('[data-v="add"]');
 if(addBtn){addBtn.setAttribute('aria-label','Add new entry');
@@ -1558,9 +1564,18 @@ trend:dayRow('trend')
 +hrow('NET end','Bank + coming in − going out, '+tc2.win.label,money(tc2.story.netPos),tc2.story.netPos<0?'bad':'good')
 +hrow('Period net','Coming in − going out only',money(tc2.story.net),tc2.story.net<0?'bad':'good')
 +hrow('Lowest','Lowest period net · '+dstr(tc2.story.low.date),money(tc2.story.low.cum),tc2.story.low.cum<0?'bad':'warn')
-+hrow('Forecast accuracy','7-day NET forecast vs bank',esc(fcAcc),''),
++hrow('Forecast accuracy','7-day NET forecast vs bank',esc(fcAcc),'')
++'<div class="pctrend">'+(hs?'<svg viewBox="0 0 340 110" class="histgraph" role="img" aria-label="Past cash graph"><polyline fill="none" stroke="#12805c" stroke-width="3" points="'
++hs.points.map((q,i)=>{const vs=hs.points.map(z=>z.bal),lo2=Math.min(...vs),hi2=Math.max(...vs);
+return (6+i*328/Math.max(1,hs.points.length-1)).toFixed(1)+','+(104-(q.bal-lo2)/Math.max(1,hi2-lo2)*98).toFixed(1);}).join(' ')+'"/></svg>'
++hrow('Past cash',dstr(hs.from)+' to '+dstr(hs.to),short(hs.start)+' → '+short(hs.end),hs.net<0?'bad':'good'):'')
++hrow('Forecast accuracy','7-day NET forecast vs bank',esc(fcAcc.split(' ·')[0]),'')+'</div>',
 danger:dayRow('danger')
-+'<p>'+dstr(dg.story.low.date)+' lowest point — '+esc(lowCause)+'.</p><p class="mut">'
++'<div class="pcdanger">'
++hrow('Lowest day · '+dstr(dg.story.low.date),esc(lowCause),(dg.story.low.cum<0?'−':'+')+short(Math.abs(dg.story.low.cum)),dg.story.low.cum<0?'bad':'warn')
++hrow('Overdue collect',(d.overdueInvoices||[]).length+' invoices','+'+short(ov.receivables),'good')
++hrow('Overdue pay',(d.overdueBills||[]).length+' bills','−'+short(ov.payables),'bad')+'</div>'
++'<p class="phonly">'+dstr(dg.story.low.date)+' lowest point — '+esc(lowCause)+'.</p><p class="mut phonly">'
 +(dg.collect?'Collect '+esc(dg.collect.contactName||'oldest invoice')+' before '
 +dstr(dg.story.low.date)+' to stay safe.'
 :'Delay payment or collect money before '+dstr(dg.story.low.date)+'.')
@@ -1616,7 +1631,9 @@ let savedOrder=[];try{savedOrder=JSON.parse(lsGet(dashOrderKey())||'[]');}catch(
 const layout=dashLayout(savedOrder,boxIds,mainIds,dashStateLoad(),
 (S.dashSession&&!S.dashResetClosed)?S.boxClosed:null);
 S.dashSession=true;S.dashResetClosed=false;
-S.boxClosed=layout.closed;S.dashState=layout.state;
+S.boxClosed=Object.assign({},layout.closed);S.dashState=layout.state;
+if(window.innerWidth>=1024){const pcOpen=longMode?['health','risk','trend']:['donext','safecard','danger','graph'];
+boxIds.forEach(id=>{S.boxClosed[id]=!pcOpen.includes(id);});}
 dashStateSave(layout.state);
 if(layout.migratedNow||!layout.state.custom)lsSet(dashOrderKey(),JSON.stringify(layout.order));
 const renderOrder=layout.order;
@@ -1635,7 +1652,7 @@ const hero='<section class="ophero '+heroCls+'">'
 :' · buffer <b>'+short(buffer)+'</b> kept')
 +(health.runwayDays!=null?' · cash lasts <b>'+health.runwayDays+' days</b>':'')
 +(vc.win.rangeLabel?' · All '+esc(vc.win.rangeLabel):'')+'</p>'
-+'<div class="ophnet"><small>NET</small><b>'+(story.netPos<0?'−':'')+short(Math.abs(story.netPos))+'</b><small>'+cur()+' · '+esc(perLabel)+'</small></div>'
++'<div class="ophnet"><small>NET</small><small class="pcnetlab">NET · '+esc(perLabel.toUpperCase())+'</small><span class="ophamt"><small class="pccur">'+cur()+'</small><b>'+(story.netPos<0?'−':'')+short(Math.abs(story.netPos))+'</b></span><small class="phnet">'+cur()+' · '+esc(perLabel)+'</small></div>'
 +'<div class="ophstrip"><span><small>BANK</small><b>'+short(story.bank)+'</b></span>'
 +'<span><small>IN</small><b class="ophin">+'+short(story.inflow)+'</b></span>'
 +'<span><small>OUT</small><b class="ophout">−'+short(story.outflow)+'</b></span></div>'
@@ -1661,12 +1678,17 @@ app.innerHTML=hero
 +'<div class="jumprow opdays">'
 +TOP_DAYS
 .map(x=>'<button class="chip'+(String(S.period)===String(x[1])?' on':'')+'" data-a="period" data-v="'+x[1]+'">'+x[0]+'</button>').join('')
-+'</div><div id="dashsecs">'
++'</div><div id="dashsecs" class="'+(longMode?'pclong':'pcshort')+'">'
 +renderOrder.filter(id=>id!=='verdict'&&id!=='story').map(id=>'<section class="opsec'
 +(id==='safecard'||id==='risk'?' tint':'')
 +(S.boxClosed[id]?' closed':'')+'" data-box="'+id+'">'
 +secHead(id)+'<div class="op-b">'+boxes[id]+'</div></section>').join('')
-+'</div>';
++'<section class="opsec pchrt" data-box="hrt"><button type="button" class="op-h" data-a="dashbox" data-v="hrt" aria-expanded="true"><b>Health · Risk · Trend</b><span>'+esc(perLabel)+'</span><i>›</i></button><div class="op-b">'
++hrow('Runway','Bank cover',health.runwayDays==null?'30+ days':health.runwayDays+' days',health.runwayDays!=null&&health.runwayDays<30?'warn':'')
++hrow('Collect speed','Customers pay',health.collectSpeed==null?'—':health.collectSpeed+' days',health.collectSpeed>45?'warn':'')
++hrow('Bounce test',rc.help.bounceChq?'Big cheque in bounces':'No cheque in waiting',rc.help.bounceChq?(rc.help.bounceLow<0?'Danger':'Still safe'):'Safe',rc.help.bounceLow<0?'bad':'good')
++hrow('Past cash trend',hs?dstr(hs.from)+' to '+dstr(hs.to):'',hs&&hs.trend!=null?(hs.trend<0?'▼ ':'▲ ')+Math.abs(hs.trend)+'%':'—',hs&&hs.trend<0?'bad':'good')
++'</div></section></div>';
 initDashDrag();
 if(S.restoreScroll!=null){window.scrollTo(0,S.restoreScroll);S.restoreScroll=null;}
 S.report={name:'dashboard',title:'Cash Report',filters:'Period-'+perLabel,lines:[
@@ -3178,6 +3200,8 @@ if(S.setOpen!==m.group||S.setHit!==m.row){
 S.setOpen=m.group;S.setHit=m.row;S.setScroll=true;vMore();
 const i2=document.getElementById('setfind');i2.focus();
 i2.setSelectionRange(i2.value.length,i2.value.length);}return;}
+if(e.target.id==='pcq'){S.txQ=e.target.value.trim();clearTimeout(txTimer);
+txTimer=setTimeout(()=>{if(S.view!=='tx')go('tx');},450);return;}
 if(e.target.id==='txq'){S.txQ=e.target.value.trim();
 clearTimeout(txTimer);txTimer=setTimeout(()=>loadTx(S.txQ),300);return;}
 if(e.target.classList&&e.target.classList.contains('partyin')){
