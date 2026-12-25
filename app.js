@@ -1,5 +1,5 @@
 'use strict';
-const WEB_VER='2.0.13';
+const WEB_VER='2.0.16';
 function effVer(native){return verCmp(WEB_VER,native||'0')>0?WEB_VER:String(native||WEB_VER);}
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function verCmp(a,b){a=String(a||'0').split('.');b=String(b||'0').split('.');
@@ -108,14 +108,47 @@ function pdfGen(d){d=d||new Date();const p=n=>String(n).padStart(2,'0');
 return pdfDate(d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate()))
 +', '+p(d.getHours())+':'+p(d.getMinutes());}
 function pdfShort(t,n){t=String(t==null?'':t);return t.length>n?t.slice(0,n-3)+'...':t;}
+function bankShort(name){const t=String(name==null?'':name).trim();if(!t)return '';
+const k=t.toLowerCase().replace(/[^a-z ]/g,' ').replace(/\s+/g,' ').trim();
+const M=[[/hatton|^hnb$/,'HNB'],[/commercial/,'COMBANK'],[/bank of ceylon|^boc$/,'BOC'],
+[/people/,'PEOPLES'],[/sampath/,'SAMPATH'],[/seylan/,'SEYLAN'],[/nations trust|^ntb$/,'NTB'],
+[/dfcc/,'DFCC'],[/national development|^ndb$/,'NDB'],[/pan asia|^pabc$/,'PABC'],
+[/amana/,'AMANA'],[/hsbc/,'HSBC'],[/standard chartered|^scb$/,'SCB'],[/cargills/,'CARGILLS'],
+[/regional development|^rdb$/,'RDB'],[/national savings|^nsb$/,'NSB'],[/sanasa/,'SANASA'],
+[/housing development|^hdfc$/,'HDFC'],[/state mortgage|^smib$/,'SMIB'],[/union/,'UNION'],
+[/citibank|^citi$/,'CITI'],[/state bank of india|^sbi$/,'SBI'],[/indian overseas|^iob$/,'IOB']];
+for(const [re,v] of M)if(re.test(k))return v;
+if(/^[A-Za-z]{2,6}$/.test(t))return t.toUpperCase();
+const words=k.split(' ').filter(w=>!['bank','plc','ltd','limited','the','of','sri','lanka'].includes(w));
+if(!words.length)return t.toUpperCase().slice(0,6);
+if(words.length===1)return words[0].toUpperCase().slice(0,8);
+return words.map(w=>w[0]).join('').toUpperCase().slice(0,5);}
+function pdfFitCols(cols,rows,CW){const cellW=(t,size,bold)=>String(t==null?'':t).length*size*(bold?0.58:0.52);
+const out=cols.map((col,ci)=>{if(col.flex)return Object.assign({},col,{w:0});
+let w=cellW(col.label,8,true);
+rows.forEach(r=>{w=Math.max(w,cellW(r[ci],col.size||8,ci===0));});
+return Object.assign({},col,{w:Math.ceil(w)+8});});
+const flex=out.filter(c=>c.flex),fixed=out.reduce((a,c)=>a+c.w,0);
+const MINFLEX=56;
+if(flex.length){let rest=CW-fixed;
+if(rest<MINFLEX*flex.length){const over=fixed+MINFLEX*flex.length-CW;
+const shrinkable=out.filter(c=>!c.flex&&c.w>30);
+const tot=shrinkable.reduce((a,c)=>a+(c.w-30),0)||1;
+shrinkable.forEach(c=>{c.w=Math.max(30,Math.floor(c.w-over*(c.w-30)/tot));});
+rest=CW-out.reduce((a,c)=>a+c.w,0);}
+flex.forEach((c,i)=>{c.w=i===flex.length-1?rest-Math.floor(rest/flex.length)*(flex.length-1):Math.floor(rest/flex.length);});}
+else if(fixed!==CW&&fixed>0){out.forEach(c=>{c.w=Math.floor(c.w*CW/fixed);});
+out[out.length-1].w+=CW-out.reduce((a,c)=>a+c.w,0);}
+return out;}
 function pdfReport(o){o=o||{};const M={'\u2014':'-','\u2013':'-','\u2212':'-','\u2018':"'",'\u2019':"'",'\u201c':'"','\u201d':'"','\u2026':'...','\u00d7':'x','\u2713':'OK','\u20a8':'Rs'};
 const clean=t=>String(t==null?'':t).replace(/[^\x20-\x7E\u00a9\u2022]/g,c=>M[c]||'?');
 const escPdf=t=>String(t==null?'':t).replace(/\u00a9/g,'\x01').replace(/\u2022/g,'\x02')
 .replace(/[^\x20-\x7E\x01\x02]/g,c=>M[c]||'?')
 .replace(/\\/g,'\\\\').replace(/\(/g,'\\(').replace(/\)/g,'\\)')
 .replace(/\x01/g,'\\251').replace(/\x02/g,'\\225');
-const cols=o.columns||[],rows=o.rows||[],lines=o.lines||[];
+const rows=o.rows||[],lines=o.lines||[];
 const W=595,H=842,L=36,R=559,CW=R-L;
+const cols=pdfFitCols(o.columns||[],rows,CW);
 const headH=o.business?104:78,rowH=17.5;
 const fit=(t,w,size,bold)=>{t=clean(t);const cw=size*(bold?0.58:0.52);
 const n=Math.max(1,Math.floor(w/cw));return t.length>n?pdfShort(t,n):t;};
@@ -695,11 +728,20 @@ if(o.hist&&o.hist.series)o.hist={series:o.hist.series.slice(-400)};
 if(size()<=cap)return o;
 if(o.refs)delete o.refs.invoices;
 return size()<=cap?o:null;}
+function fileSlug(v){return String(v==null?'':v).trim().replace(/&/g,' and ')
+.replace(/[^A-Za-z0-9]+/g,'-').replace(/^-+|-+$/g,'')
+.split('-').map(w=>w?w[0].toUpperCase()+w.slice(1):w).join('-').slice(0,48)
+.replace(/-+$/,'');}
+function exportName(parts,ext){const seen={},p=[];
+(parts||[]).forEach(x=>{const v=fileSlug(x);
+if(v&&!seen[v.toLowerCase()]){seen[v.toLowerCase()]=1;p.push(v);}});
+const e=fileSlug(ext).toLowerCase()||'txt';
+return (p.length?p.join('_'):'FlowMind_Export')+'.'+e;}
 function exportMeta(name,mime){const M={pdf:'application/pdf',csv:'text/csv',json:'application/json',txt:'text/plain'};
 let n=String(name||'').trim().replace(/[^A-Za-z0-9._-]+/g,'-').replace(/^-+|-+$/g,'');
 let ext=(n.match(/\.([A-Za-z0-9]+)$/)||[])[1];ext=ext?ext.toLowerCase():'';
 if(!M[ext]){ext=Object.keys(M).find(k=>M[k]===mime)||'txt';n=(n?n.replace(/\.[^.]*$/,''):'flowmind-export')+'.'+ext;}
-if(!/^flowmind[-.]/i.test(n))n='flowmind-'+n;
+if(!/^flowmind[-._]/i.test(n)&&!n.includes('_'))n='flowmind-'+n;
 return{name:n,mime:M[ext]};}
 function realDate(v){const t=String(v||'').slice(0,10);
 if(!/^\d{4}-\d{2}-\d{2}$/.test(t))return false;
@@ -784,7 +826,7 @@ else if(e[1].startsWith(q)||words.some(w=>w.startsWith(q)))sc=60;
 else if(e[2].includes(q))sc=40;
 if(sc>score){score=sc;best={group:e[0],row:e[1]};}}
 return best;}
-if(typeof module!=='undefined'&&module.exports)module.exports={realDate,amtParse,csvNorm,isSettled,recurOcc,txMatchQ,backupCounts,verOk,pinOk,cents,dedupeDocs,snapTrim,snapValid,SNAP_CAP,fmtMoney,esc,csvParse,csvMake,shortCode,monthGrid,txDirection,txLabel,normApprovals,dashKpis,forecastOverdue,pdfMake,pdfReport,pdfTotals,pdfDate,pdfShort,waUrl,calcExpr,nextChequeNo,statusWord,kindWord,fieldWord,smartPick,bestBank,verCmp,WEB_VER,effVer,safePlan,bankBufferTotal,bankDeleteMsg,bankIsPrimary,TX_IN,TX_SORT,TX_STATUS,txInMatch,txStatusMatch,cardStatus,statusLabel,safeChequeAmt,sortTx,exportMeta,dashStory,decideHelpers,agingBuckets,topShare,dashHealth,scenarioNet,collectLateLow,applyDailySales,historyStats,dashOrder,dashLayout,periodWindow,TOP_DAYS,normTopDay,calDayEvents,calClean,calNet,calNetShort,recurringNextDates,payWait,whatIf,queueMine,queueKeepAfterLogout,queueLabel,queueFull,QUEUE_MAX,DEAD_MAX,QUEUE_BYTES,pollShouldRun,pollHash,duePhrase,cardDirLabel,settingsMatch,SETTINGS_INDEX};
+if(typeof module!=='undefined'&&module.exports)module.exports={realDate,amtParse,csvNorm,isSettled,recurOcc,txMatchQ,backupCounts,verOk,pinOk,cents,dedupeDocs,snapTrim,snapValid,SNAP_CAP,fmtMoney,esc,csvParse,csvMake,shortCode,monthGrid,txDirection,txLabel,normApprovals,dashKpis,forecastOverdue,pdfMake,pdfReport,pdfTotals,pdfDate,pdfShort,bankShort,pdfFitCols,waUrl,calcExpr,nextChequeNo,statusWord,kindWord,fieldWord,smartPick,bestBank,verCmp,WEB_VER,effVer,safePlan,bankBufferTotal,bankDeleteMsg,bankIsPrimary,TX_IN,TX_SORT,TX_STATUS,txInMatch,txStatusMatch,cardStatus,statusLabel,safeChequeAmt,sortTx,exportMeta,fileSlug,exportName,dashStory,decideHelpers,agingBuckets,topShare,dashHealth,scenarioNet,collectLateLow,applyDailySales,historyStats,dashOrder,dashLayout,periodWindow,TOP_DAYS,normTopDay,calDayEvents,calClean,calNet,calNetShort,recurringNextDates,payWait,whatIf,queueMine,queueKeepAfterLogout,queueLabel,queueFull,QUEUE_MAX,DEAD_MAX,QUEUE_BYTES,pollShouldRun,pollHash,duePhrase,cardDirLabel,settingsMatch,SETTINGS_INDEX};
 if(typeof document!=='undefined'){(function(){
 const AUTH='https://ep-red-bonus-bi1lvl6z.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth';
 const DATA='https://ep-red-bonus-bi1lvl6z.apirest.c-5.ap-southeast-1.aws.neon.tech/neondb/rest/v1';
@@ -1024,6 +1066,8 @@ updMsg='New version needs a new app install. Ask the owner.';}
 else{try{localStorage.removeItem('cp_upd_ver');}catch(e){}updVer=null;}
 updBar();}catch(e){}}
 function b64(s){const b=new TextEncoder().encode(s);let o='';b.forEach(c=>o+=String.fromCharCode(c));return btoa(o);}
+const bizName=()=>(S.me&&S.me.tenant&&S.me.tenant.businessName)||'FlowMind';
+const dlName=(parts,ext)=>exportName([bizName()].concat(parts||[]),ext);
 function saveFile(name,mime,text){const m=exportMeta(name,mime),n=nat();
 if(new Blob([text]).size>10*1024*1024){toast('File is too big to share (over 10 MB). Nothing was shared.');return false;}
 if(n&&n.shareFile){try{window.__fmShare=(ok,msg)=>{if(!ok)toast(msg||'Share failed. Try again.');};
@@ -1134,7 +1178,7 @@ let clockT=null;
 function tickClock(){const e=document.getElementById('hdrclock');if(!e)return;
 const p=clockParts(new Date());
 e.innerHTML='<span>'+p.date+'</span><i> | </i><span>'+p.time+'</span>'
-+'<small><em></em>Live</small>';e.title=p.date+' | '+p.time;}
++'<small><em></em>Live</small>';e.title=p.date+' | '+p.time+(S.me?' \u00b7 Tap for Calendar today':'');}
 function startClock(){tickClock();if(!clockT)clockT=setInterval(tickClock,1000);}
 function shell(){const t=S.me&&S.me.tenant;
 const pcTitle={home:'Dashboard',tx:'Search',add:'Add',cal:'Calendar',more:'Settings'}[S.view]||'FlowMind';
@@ -1146,7 +1190,8 @@ $('#top').innerHTML='<div class="hdrbrand"><b class="phtitle">FlowMind</b><b cla
 :S.updated?' · Updated '+S.updated:'')+'</small><small class="pcsub">'
 +(S.syncing?'Syncing…':S.offline?'Offline · Updated '+(S.updated||''):'Updated '+(S.updated||'—'))
 +(pcSales?' · Sales Rs '+pcSales.toLocaleString('en-US')+'/day in IN':'')+'</small>':'<small>Know your cash.</small>')+'</div>'
-+'<div id="hdrclock" class="hdrclock" aria-hidden="true"></div>'
++(t?'<div id="hdrclock" class="hdrclock" role="button" tabindex="0" aria-label="Open Calendar today" title="Calendar today"></div>'
+:'<div id="hdrclock" class="hdrclock" aria-hidden="true"></div>')
 +(t?'<input id="pcq" class="pcsearch" type="search" placeholder="Search name, cheque no, amount…" aria-label="Search">'
 +'<span class="pcavatar" aria-hidden="true">'+esc(String(t.businessName||'F').trim().charAt(0).toUpperCase()||'F')+'</span>':'');
 const nav=$('#nav');nav.hidden=!S.me;
@@ -1777,14 +1822,14 @@ app.innerHTML=hero
 +'</div></section></div>';
 initDashDrag();
 if(S.restoreScroll!=null){window.scrollTo(0,S.restoreScroll);S.restoreScroll=null;}
-S.report={name:'dashboard',title:'Cash Report',filters:'Period-'+perLabel,lines:[
+S.report={name:'dashboard',title:'Cash Report',file:['Cash-Report',perLabel,today()],filters:'Period-'+perLabel,lines:[
 story.verdict+' for '+perLabel,'Bank now: '+money(story.bank)
 +'  Coming in: '+money(story.inflow)+'  Going out: '+money(story.outflow)
 +'  NET: '+money(story.netPos),
 (dailySales?'Daily average sales included: '+money(dailySales)+'/day':'Sales: none'),
 'Period lowest net: '+money(story.low.cum)+' on '+story.low.date+'  To approve: '+k.pending,
 'Overdue to receive: '+money(ov.receivables)+'  overdue to pay: '+money(ov.payables),'','Banks:']
-.concat((d.bankAccounts||[]).map(b=>b.bankName+' '+(b.accountNumber||'')+'  '+money(b.currentBalance)))};
+.concat((d.bankAccounts||[]).map(b=>bankShort(b.bankName)+(b.accountNumber?'-'+b.accountNumber:'')+'  '+money(b.currentBalance)))};
 scheduleReminders();
 }catch(e){app.innerHTML=errBox(e)+'<button data-a="go" data-v="home">Retry</button>';}}
 const bankNameOf=r=>{const b=S.refs&&S.refs.banks.find(x=>x.id===(r.bankAccountId||r.fromAccountId||r.toAccountId));
@@ -1793,7 +1838,7 @@ const bizPdf=()=>{const t=(S.me&&S.me.tenant)||{};
 return{business:t.businessName||'FlowMind',
 contactLine:[t.address,t.phone,t.email].filter(Boolean).join(' \u2022 ')};};
 const bankAcctOf=r=>{const b=S.refs&&S.refs.banks.find(x=>x.id===(r.bankAccountId||r.fromAccountId||r.toAccountId));
-const name=(b&&b.bankName)||r.bankName||'',no=(b&&b.accountNumber)||r.accountNumber||'';
+const name=bankShort((b&&b.bankName)||r.bankName||''),no=(b&&b.accountNumber)||r.accountNumber||'';
 return name&&no?name+'-'+no:(name||no||'-');};
 const chequeNoOf=r=>r.chequeNo||(String(r.label||r.title||'').match(/^Cheque\s+(.+)$/i)||[])[1]||'-';
 const reportAmt=r=>{const k=String(r.kind||'').toLowerCase();
@@ -1804,12 +1849,12 @@ const party=allChq&&rows.every(r=>txDirection(r)==='OUT')?'Vendor'
 :allChq&&rows.every(r=>txDirection(r)==='IN')?'Customer':'Vendor/Customer';
 return pdfReport(Object.assign(bizPdf(),{title:title,count:rows.length,
 countWord:countWord||(allChq?'cheques':'entries'),filters:filters,
-columns:[{label:'No.',w:26,align:'center'},{label:'Due Date',w:60},
-{label:party,w:110},{label:'Amount ('+cur()+')',w:68,align:'right'},
-{label:'Status',w:50},{label:'Bank-Account No',w:112,size:7},
-{label:'Cheque no.',w:45,align:'center'},{label:'Type',w:52}],
+columns:[{label:'No.',align:'center'},{label:'Due Date'},
+{label:party,flex:true},{label:'Amount ('+cur()+')',align:'right'},
+{label:'Status'},{label:'Bank-Account No',size:7},
+{label:'Cheque no.',align:'center'},{label:'Type'}],
 rows:rows.map((r,i)=>[i+1,pdfDate(r.dueDate||r.date),
-pdfShort(r.contactName||txLabel(r)||'-',27),fmtMoney(reportAmt(r)),
+r.contactName||txLabel(r)||'-',fmtMoney(reportAmt(r)),
 statusLabel(r,today())||'-',bankAcctOf(r),
 String(r.kind||'').toLowerCase()==='cheque'?chequeNoOf(r):'-',
 String(r.kind||'').toLowerCase()==='cheque'
@@ -2107,7 +2152,7 @@ return txCard(Object.assign({},e,{label:e.title,detail}));}).join('')
 :'<p class="mut">Nothing on this day. Tap Add.</p>')
 +'<div class="actions" style="display:flex"><button class="ghost" data-a="caladd">Add new entry on '+esc(S.calDay)+'</button></div></div>'
 +xpd('Download','<button class="ghost" data-a="reportpdf">PDF</button>');
-S.report={name:'calendar',title:'Calendar Report',rows:S.calEv,
+S.report={name:'calendar',title:'Calendar Report',file:['Calendar',S.calDay],rows:S.calEv,
 filters:'Month-'+name+' \u2022 Sort-Due earliest'};}
 async function loadRefs(force){if(S.refs&&!force)return S.refs;
 if(demo){S.refs={banks:DEMO.dash.bankAccounts,contacts:[{id:'c1',name:'Alpha Traders'},{id:'c2',name:'Beta Supplies'}],
@@ -2555,7 +2600,7 @@ isAdmin()&&!readOnly()?'<div class="actions card-actions appr-actions"><div clas
 +'<button class="ghost cardbtn cancelbtn" data-a="reject" data-kind="'+esc(i.kind)+'" data-v="'+esc(i.id)+'">⊘ Reject</button></div></div>':'')).join('')
 :'<div class="card">Nothing waiting for approval.</div>')
 +xpd('Download','<button class="ghost" data-a="reportpdf">PDF</button>');
-S.report={name:'approvals',title:'To Approve Report',rows:items,filters:'Status-Approval pending'};
+S.report={name:'approvals',title:'To Approve Report',file:['Approvals','Pending',today()],rows:items,filters:'Status-Approval pending'};
 }catch(e){app.innerHTML=errBox(e);}}
 async function vReminders(){load();try{
 const r=demo?{count:2,currentBalance:'1250000',projectedBalanceAfterTomorrow:'1100000',items:DEMO.cal.map(e=>({id:e.id,kind:e.kind,title:e.title,contactName:e.contactName,amount:e.amount,dueDate:e.date,direction:e.direction,bucket:'today'}))}
@@ -2570,7 +2615,7 @@ app.innerHTML='<h2>Reminders</h2><div class="card"><p>Cash now <b>'+money(r&&r.c
 +'<div class="card">'+(items.length?items.map(i=>txCard(Object.assign({},i,{label:i.title,balanceDue:i.amount,noEdit:1}))).join('')
 :'<p class="mut">Nothing due soon. Good.</p>')+'</div>'
 +xpd('Download','<button class="ghost" data-a="reportpdf">PDF</button>');
-S.report={name:'reminders',title:'Reminders Report',rows:items,filters:'Due soon \u2022 Sort-Due earliest'};
+S.report={name:'reminders',title:'Reminders Report',file:['Reminders','Due',today()],rows:items,filters:'Due soon \u2022 Sort-Due earliest'};
 }catch(e){app.innerHTML=errBox(e);}}
 async function vBanks(){load();try{await loadRefs(true);const b=S.bankEdit;
 app.innerHTML='<h2>Banks</h2>'
@@ -2791,7 +2836,11 @@ const en=e.target.closest('.entry');
 if(en){const was=en.classList.contains('open');
 document.querySelectorAll('.entry.open').forEach(x=>x.classList.remove('open'));
 if(!was)en.classList.add('open');return;}}
-/* Tap blue header bar -> Dashboard home (search box/buttons excluded). */
+/* Tap date/time top right -> Calendar, today selected. */
+if(S.me&&e.target.closest('#hdrclock')){const n=new Date();
+S.calY=n.getFullYear();S.calM=n.getMonth();S.calDay=today();S.addFrom=false;
+if(S.view==='cal'){shell();vCal();window.scrollTo({top:0,behavior:'smooth'});}else go('cal');return;}
+/* Tap rest of blue header bar -> Dashboard home (search box/buttons excluded). */
 if(S.me&&e.target.closest('#top')&&!e.target.closest('button,input,select,textarea,a,label')){
 if(S.view!=='home')go('home');else window.scrollTo({top:0,behavior:'smooth'});return;}
 const b=e.target.closest('[data-a]');if(!b)return;
@@ -2951,22 +3000,34 @@ rows=sortTx(rows.map(r=>Object.assign({},r,{bankName:bankNameOf(r)}))
 .concat(S.txOcc||[]),S.txSort||'dateDesc',today());
 const tot=rows.reduce((x,r)=>x+(Number(r.amount||r.totalAmount||r.balanceDue)||0),0);
 if(capped)toast('Very many entries: file has first 5,000. Narrow search for the rest.');
-if(a==='txcsv')saveFile('flowmind-transactions.csv','text/csv',
-csvMake(rows.map(r=>({Date:String(r.date||'').slice(0,10),Type:r.type||r.kind||'',Reference:txLabel(r),Contact:r.contactName||'',Bank:bankNameOf(r),Amount:r.amount||r.totalAmount||'',Status:statusLabel(r,today())}))));
-else{try{await loadRefs();}catch(e){}
 const inL=(TX_IN.find(x=>x[0]===(S.txIn||'all'))||TX_IN[0])[1];
 const stL=(TX_STATUS.find(x=>x[0]===(S.txStatus||'all'))||TX_STATUS[0])[1];
-const soL=(TX_SORT.flatMap(g=>g[1]).find(x=>x[0]===(S.txSort||'dateDesc'))||[])[1]||'';
 const isChq=['chqIn','chqOut'].includes(S.txIn)||(rows.length&&rows.every(r=>String(r.kind||'').toLowerCase()==='cheque'));
+const stPart=!S.txStatus||S.txStatus==='all'?''
+:S.txStatus==='waiting'?(isChq?'Pending':'Waiting')
+:S.txStatus==='pending'?'Approval-Pending':stL;
+const dirPart=S.txIn==='chqOut'?'Outgoing':S.txIn==='chqIn'?'Incoming'
+:isChq&&rows.length&&rows.every(r=>txDirection(r)==='OUT')?'Outgoing'
+:isChq&&rows.length&&rows.every(r=>txDirection(r)==='IN')?'Incoming':'';
+const showPart=S.txFilter&&S.txFilter!=='all'
+?({overdue:'Overdue',today:'Today',week:'Week'}[S.txFilter]
+||(/^d\d+$/.test(S.txFilter)?S.txFilter.slice(1)+'-Days':S.txFilter)):'';
+const searchParts=isChq?['Cheque-Report',stPart,dirPart,today()]
+:['Search',inL==='All'?'':inL,stPart,
+showPart&&showPart!==stPart?showPart:'',today()];
+if(a==='txcsv')saveFile(dlName(searchParts,'csv'),'text/csv',
+csvMake(rows.map(r=>({Date:String(r.date||'').slice(0,10),Type:r.type||r.kind||'',Reference:txLabel(r),Contact:r.contactName||'',Bank:bankNameOf(r),Amount:r.amount||r.totalAmount||'',Status:statusLabel(r,today())}))));
+else{try{await loadRefs();}catch(e){}
+const soL=(TX_SORT.flatMap(g=>g[1]).find(x=>x[0]===(S.txSort||'dateDesc'))||[])[1]||'';
 const filt=['Status-'+(stL==='Waiting/Pending'?'Pending':stL),
 'Type-'+(inL==='All types'?'All':inL),'Bank-All banks',
 'Sort-'+(S.txSort==='dueSoon'?'Due earliest':soL),
 (S.txFilter&&S.txFilter!=='all'?'Show-'+S.txFilter:''),
 (S.txQ?'Search-'+S.txQ:'')].filter(Boolean).join(' \u2022 ');
-saveFile(isChq?'flowmind-cheque-report.pdf':'flowmind-search.pdf','application/pdf',
+saveFile(dlName(searchParts,'pdf'),'application/pdf',
 txReport(isChq?'Cheque Report':'Search Report',rows,filt));}}
 else if(a==='reportpdf'&&S.report){try{await loadRefs();}catch(e){}
-saveFile('flowmind-'+S.report.name+'.pdf','application/pdf',
+saveFile(dlName(S.report.file||[S.report.title,today()],'pdf'),'application/pdf',
 S.report.rows?txReport(S.report.title,S.report.rows,S.report.filters)
 :pdfMake(S.report.title,S.report.lines,Object.assign(bizPdf(),
 {filters:S.report.filters})));}
@@ -3003,7 +3064,10 @@ await R('rpc_delete_entry_photo',{p_kind:kind,p_entry_id:r.id});
 if(S.photos)delete S.photos[photoKey(r)];toast('Photo deleted.');go(S.view,true);});}
 else if(a==='cardpdf'){try{await loadRefs();}catch(e){}
 const isChq=kind==='cheque';
-if(saveFile('flowmind-'+kind+'-'+String(r.id||'').slice(0,8)+'.pdf',
+const cardNo=r.chequeNo||r.invoiceNo||r.billNo
+||String(r.label||r.title||'').replace(/^(Invoice|Bill|Cheque)\s+/i,'');
+if(saveFile(dlName([kindWord(kind),cardNo,r.contactName,
+String(r.dueDate||r.date||today()).slice(0,10)],'pdf'),
 'application/pdf',txReport(isChq?'Cheque Report':kindWord(kind)+' Report',[r],
 'Reference-'+(r.label||r.title||kind))))
 toast('PDF ready to share.');}
@@ -3113,11 +3177,14 @@ text=JSON.stringify(data);
 toast('Backup too big with photos. Making file without photos.');}
 if(new Blob([text]).size>10*1024*1024){
 toast('Backup is over 10 MB even without photos. Nothing was shared. Ask for help.');}
-else if(saveFile('flowmind-backup-'+today()+'.json','application/json',text)){lsSet('cp_last_backup',today());
+else if(saveFile(dlName(['Backup',today(),
+String(new Date().getHours()).padStart(2,'0')
++String(new Date().getMinutes()).padStart(2,'0')],'json'),
+'application/json',text)){lsSet('cp_last_backup',today());
 toast(data.photos&&data.photos.excluded?data.photos.warning
 :'Backup file ready. Keep it safe: bank numbers are readable in the file.'
 +(data.photos&&data.photos.count?' Photos included: '+data.photos.count+'.':''));}}
-else if(a==='template')saveFile('flowmind-'+v+'-template.csv','text/csv',csvMake([CSV_EXAMPLES[v]],CSV_KINDS[v]));
+else if(a==='template')saveFile(exportName(['FlowMind','Import-Template',kindWord(v)],'csv'),'text/csv',csvMake([CSV_EXAMPLES[v]],CSV_KINDS[v]));
 else if(a==='sampleload'){busy(1);if(!demo)await R('rpc_sample_load');S.refs=null;toast('Sample data added.');go('home');}
 else if(a==='sampledel')askInline(b,'Delete sample data? Your real data stays safe.',async()=>{busy(1);
 if(!demo)await R('rpc_sample_delete');S.refs=null;toast('Sample data deleted.');go('home');});
