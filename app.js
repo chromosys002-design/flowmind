@@ -1,5 +1,5 @@
 'use strict';
-const WEB_VER='2.0.26';const COPY='© '+new Date().getFullYear()+' ChromoSys';
+const WEB_VER='2.0.28';const COPY='© '+new Date().getFullYear()+' ChromoSys';
 function effVer(native){return verCmp(WEB_VER,native||'0')>0?WEB_VER:String(native||WEB_VER);}
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function verCmp(a,b){a=String(a||'0').split('.');b=String(b||'0').split('.');
@@ -801,14 +801,13 @@ const SETTINGS_INDEX=[
 ['money','buffer','buffer safe keep amount'],
 ['money','sales','sales daily average sales per day'],
 ['money','recurring','recurring repeat every days rent'],
-['money','reminders','reminders due soon days before cheque bill invoice notification'],
+['money','reminders','reminders push notification due soon days before cheque bill invoice phone allow'],
 ['business','details','details business name phone email address currency'],
 ['business','users','users people staff admin add lock remove'],
 ['business','plan','plan trial billing payment subscription pay'],
 ['business','owner','owner super businesses'],
 ['phone','dark','dark theme night mode'],
 ['phone','text','text big font size'],
-['phone','reminder','reminder notification permission allow phone'],
 ['phone','pin','pin lock code'],
 ['phone','order','order dashboard drag arrange reset'],
 ['data','backup','backup save file download'],
@@ -1128,6 +1127,75 @@ setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast('Picture saved.');},'imag
 function checkPendingView(){try{const n=nat();
 if(n&&n.pendingView&&n.pendingView()==='reminders'&&S.me)go('reminders');}catch(e){}}
 window.__fmPendingView=checkPendingView;
+
+let autoT=null,autoPend=null,autoSeq=0;
+function autoNote(el,msg,ok){if(!el||!el.isConnected)return;
+const okEl=el.querySelector('.savedok'),errEl=el.querySelector('.autoerr');
+if(okEl)okEl.hidden=!ok;if(errEl){errEl.hidden=ok||!msg;errEl.textContent=msg||'';}}
+function autoVals(el){const g=n=>{const i=el.querySelector('[name='+n+']');
+return i?String(i.value||'').trim():'';};
+if(el.dataset.auto==='reminders'){const on=k=>{const b=el.querySelector(
+'[data-a=remtype][data-v='+k+']');return b?b.classList.contains('on'):true;};
+return{daysRaw:g('reminderDays'),cheque:on('cheque'),bill:on('bill'),
+invoice:on('invoice')};}
+return{businessName:g('businessName'),phone:g('phone'),email:g('email'),
+address:g('address'),currency:g('currency').toUpperCase(),
+daily:g('dailyAverageSales')};}
+async function autoSend(kind,v,el){const seq=++autoSeq;
+let rpc,args,vals;
+if(kind==='reminders'){
+if(!/^\d+$/.test(v.daysRaw)||Number(v.daysRaw)>60){
+autoNote(el,'Days must be 0 to 60. Not saved.',false);return;}
+const days=Number(v.daysRaw);
+vals={reminderDays:days,reminderCheques:v.cheque,reminderBills:v.bill,
+reminderInvoices:v.invoice};
+rpc='rpc_update_reminders';args={p_days:days,p_cheques:v.cheque,
+p_bills:v.bill,p_invoices:v.invoice};}
+else{
+if(!v.businessName){autoNote(el,'Business name is empty. Not saved.',false);return;}
+if(v.email&&!/^[^@\s]+@[^@\s]+$/.test(v.email)){
+autoNote(el,'Email looks wrong. Not saved.',false);return;}
+if(!v.currency){autoNote(el,'Currency is empty. Not saved.',false);return;}
+const daily=Number(v.daily);
+if(v.daily===''||!isFinite(daily)||daily<0){
+autoNote(el,'Daily sales must be 0 or more. Not saved.',false);return;}
+vals={businessName:v.businessName,phone:v.phone,email:v.email,
+address:v.address,currency:v.currency,dailyAverageSales:String(daily)};
+rpc='rpc_update_business';args={p_business_name:v.businessName,
+p_address:v.address||undefined,p_phone:v.phone||undefined,
+p_email:v.email||undefined,p_currency:v.currency,
+p_daily_average_sales:String(daily)};}
+Object.assign(S.me.tenant,vals);snapSave({me:S.me},1);
+if(demo){autoNote(el,'',true);
+if(kind==='reminders'){const sv=document.querySelector(
+'[data-setrow="reminders"] .sval');
+if(sv)sv.textContent=vals.reminderDays+' days before';}return;}
+try{const t=await R(rpc,args);
+if(seq!==autoSeq)return;
+if(t&&t.id)S.me.tenant=Object.assign({},S.me.tenant,t);
+snapSave({me:S.me},1);dcClear();autoNote(el,'',true);
+if(kind==='business')shell();
+if(kind==='reminders'){S.notified=false;scheduleReminders();
+const sv=document.querySelector('[data-setrow="reminders"] .sval');
+if(sv)sv.textContent=vals.reminderDays+' days before';}}
+catch(e){if(e.code==='NET'||e.code==='TIMEOUT'){
+const q=queueList().filter(x=>!(x.rpc===rpc&&x.tenantId===tid()
+&&x.userId===myUid()));
+q.push({id:uuid(),rpc:rpc,args:args,
+label:kind==='reminders'?'reminders':'business settings',
+at:Date.now(),tenantId:tid(),userId:myUid()});
+if(queueSave(q))autoNote(el,'Saved on phone. Sends later.',true);
+else autoNote(el,'Phone storage full. Not saved.',false);}
+else autoNote(el,e.message+' Not saved.',false);}}
+function autoQueue(el,now){if(!el)return;
+autoPend={kind:el.dataset.auto,v:autoVals(el),el:el};
+autoNote(el,'',false);clearTimeout(autoT);
+const run=()=>{const p=autoPend;autoPend=null;
+if(p)autoSend(p.kind,p.v,p.el);};
+if(now)run();else autoT=setTimeout(run,800);}
+function txRemember(){lsSet('cp_saved_filter',JSON.stringify(
+{q:S.txQ||'',in:S.txIn||'all',status:S.txStatus||'all',
+sort:S.txSort||'dateDesc',filter:S.txFilter||'all'}));}
 async function scheduleReminders(){if(demo||S.notified)return;S.notified=true;const n=nat();if(!n||!n.scheduleNotifications)return;
 try{if(lsGet('cp_smart_rem')==='0'){if(n.cancelNotifications)n.cancelNotifications();return;}
 const ten=(S.me&&S.me.tenant)||{},days=reminderDays(ten.reminderDays),types=reminderTypes(ten);
@@ -1188,7 +1256,7 @@ function isSubView(v){return !!v&&!MAIN_VIEWS.includes(v);}
 function backShow(view,addFrom){return isSubView(view)||(view==='add'&&!!addFrom);}
 function backFallback(view){return VIEW_PARENT[view]||'home';}
 function formDirty(){
-for(const f of app.querySelectorAll('form')){
+for(const f of app.querySelectorAll('form:not([data-auto])')){
 for(const el of f.querySelectorAll('input,select,textarea')){
 if(['file','search','submit','button'].includes(el.type))continue;
 if(el.classList&&(el.classList.contains('apprcheck')||el.classList.contains('closechk')
@@ -2134,7 +2202,7 @@ grp('TYPE')+'<div class="xgrid txchips">'
 TX_SORT.map(g=>grp(g[0])+'<div class="xgrid txchips wide">'
 +g[1].map(x=>xopt('txsort',x[0],x[1],(S.txSort||'dateDesc')===x[0])).join('')
 +'</div>').join(''),false,'acc')
-+'<div class="row" style="margin:6px 0"><button class="ghost" data-a="txsave" title="Save filter" aria-label="Save filter">Save</button>'
++'<div class="row" style="margin:6px 0">'
 +(lsGet('cp_saved_filter')?'<button class="ghost" data-a="txsaved" title="Saved filter" aria-label="Saved filter">Saved</button>':'')
 +'<button class="ghost" data-a="txclear">Clear</button></div>'
 +'<div class="card" id="txlist" style="margin-top:8px"></div>';loadTx(S.txQ||'');}
@@ -2485,7 +2553,7 @@ const swBtn=(a,v,on,aria)=>'<button class="ssw'+(on?' on':'')
 const sec=(title,body,hint)=>body?'<div class="setsec"><h3>'+title+'</h3>'
 +(hint?'<p class="sethint">'+hint+'</p>':'')+body+'</div>':'';
 const hid=(name,val)=>'<input type="hidden" name="'+name+'" value="'+esc(val||'')+'">';
-const bizForm=part=>'<form data-form="business" class="setform">'
+const bizForm=part=>'<form data-form="business" data-auto="business" class="setform">'
 +(part==='details'
 ?fld('Business name',inp('businessName','text',ten.businessName,'1'))
 +fld('Phone',inp('phone','tel',ten.phone||''))
@@ -2498,7 +2566,8 @@ ten.dailyAverageSales||'0','','0'))
 +'<p class="mut">Expected sales per day, from today. Always included. Put 0 for none.</p>'
 +hid('businessName',ten.businessName)+hid('phone',ten.phone)
 +hid('email',ten.email)+hid('address',ten.address)+hid('currency',cur()))
-+'<button>Save</button></form>';
++(adm&&!readOnly()?'<p class="mut">Auto save. <span class="savedok" hidden>Saved \u2713</span></p><p class="err autoerr" hidden></p>'
+:'<p class="mut">Admin only to change.</p>')+'</form>';
 const pinForm=lsGet('cp_pin')
 ?'<p class="mut">PIN is on.</p>'
 +'<form data-form="pinchange" class="setform">'
@@ -2529,13 +2598,19 @@ const remDays=reminderDays(ten.reminderDays),remTy=reminderTypes(ten);
 const remSw=(k,label,on)=>'<div class="setrow"><div class="setmain"><b>'+label
 +'</b></div><button type="button" class="ssw'+(on?' on':'')
 +'" data-a="remtype" data-v="'+k+'" aria-label="'+label+'" aria-pressed="'+!!on+'"></button></div>';
-const remForm='<form data-form="reminders" class="setform">'
-+'<p class="mut">Phone note at 7:00 AM for cheques, bills and invoices due within these days. Overdue always. Same for whole business.</p>'
-+fld('Remind me before ___ days',inp('reminderDays','number',remDays,'1','0 to 60'))
-+'<div class="actions" style="flex-wrap:nowrap">'+[1,3,7,14].map(d=>'<button type="button" class="ghost" data-a="remdays" data-v="'+d+'">'+d+'d</button>').join('')+'</div>'
+const remEdit=adm&&!readOnly();
+const remForm='<div data-auto="reminders" class="setform">'
++'<div class="setrow"><i class="sic a">\uD83D\uDD14</i><div class="setmain"><b>Remind '
++'<input name="reminderDays" class="remnum" type="number" min="0" max="60" step="1" value="'
++remDays+'" aria-label="Reminder days"'+(remEdit?'':' disabled')+'> days before</b>'
++'<small>Push \u00b7 this phone \u00b7 7:00 AM</small></div>'
++swBtn('smartrem','',smart,'Push notifications on this phone')+'</div>'
 +remSw('cheque','Cheques',remTy.cheque)+remSw('bill','Bills',remTy.bill)
 +remSw('invoice','Invoices',remTy.invoice)
-+(adm&&!readOnly()?'<button>Save</button>':'<p class="mut">Admin only to change.</p>')+'</form>';
++'<p class="mut">Overdue always. Days and kinds: whole business, auto save. '
++'<span class="savedok" hidden>Saved \u2713</span></p>'
++'<p class="err autoerr" hidden></p>'
++(remEdit?'':'<p class="mut">Admin only to change days and kinds.</p>')+'</div>';
 app.innerHTML='<div class="setpage"><h2>Settings</h2>'
 +'<p class="setsub">Everything on one page. Just scroll.</p>'
 +'<div class="setprof"><i class="setava">'+esc(String(ten.businessName||'F').trim().charAt(0).toUpperCase())
@@ -2578,11 +2653,7 @@ row('dark','x🌙','Dark','At night',
 swBtn('pref','cp_dark',dark,'Dark mode'),'pref:cp_dark')
 +row('text','xA','Big text','Larger words',
 swBtn('pref','cp_big',big,'Big text'),'pref:cp_big')
-+row('reminder','a🔔','Reminders here','7 AM note on this phone',
-actBtn('notifperm','Allow')
-+swBtn('smartrem','',smart,'Reminders on this phone'))
-+'<p class="sethint" id="notifstat">Reminder permission: checking\u2026</p>'
-+'<p class="sethint">No note when nothing is due. Saved data is plain on this phone \u2014 keep it locked.</p>'
++'<p class="sethint">Saved data is plain on this phone \u2014 keep it locked.</p>'
 +row('pin','b🔒','PIN lock','PIN on open. Stay signed in',
 actBtn('setedit',pinOn?'Change':'Set'),'setedit:pin')
 +(S.setEdit==='pin'?pinForm:'')
@@ -2590,7 +2661,7 @@ actBtn('setedit',pinOn?'Change':'Set'),'setedit:pin')
 actBtn('dashreset','Reset')))
 +sec('Your data',
 (adm?row('backup','g\u2B07','Backup','Save a copy file',
-actBtn('backup','Save'),'backup')
+actBtn('backup','Backup'),'backup')
 +row('restore','b\u21BA','Restore','From a backup file',
 goBtn('data',''),'go:data'):'')
 +row('import','t\u2B06','Import','Add from a CSV file',
@@ -2627,10 +2698,6 @@ actBtn('logout','Logout','red'),'logout'))
 +fld('Your password',inp('password','password','','1'))
 +'<button class="danger">Delete</button></form>',false,'')+'</div>':'')
 +'<p class="setfoot">FlowMind '+esc(ver)+' by ChromoSys \u00b7 Know your cash. Know your safe cheque.<br>'+COPY+'. All rights reserved.</p></div>';
-const ns=$('#notifstat');if(ns){let tx='Reminder permission: ';
-try{const nn=nat();tx+=nn&&nn.notificationStatus?nn.notificationStatus()
-:('Notification' in window?Notification.permission:'not available here');}
-catch(e){tx+='unknown';}ns.textContent=tx;}
 if(S.setHit&&S.setScroll){S.setScroll=false;
 const hit=document.querySelector('[data-setrow="'+S.setHit+'"]');
 if(hit)hit.scrollIntoView({block:'center'});}
@@ -2694,7 +2761,7 @@ return '<div class="entry"><div class="item"><div><b>'+esc(x.bankName)+'</b>'+(p
 +'<label class="pick" style="display:flex;padding:7px 0"><input type="checkbox" name="isPrimary"'+(b&&bankIsPrimary(S.refs.banks,b)?' checked':'')+'> Primary account (cannot be deleted, archive only)</label>'
 +'<p class="mut">Total buffer = sum of all bank account buffers. Used in verdict, safe cheque, helpers, graph and safe dates.</p>'
 +'<button>'+(b?'Save':'Add')+'</button></form>'
-+(b?'<p><button class="ghost" data-a="bankcancel">Cancel</button></p>':'')+'</div>':'<div class="card"><p class="mut">Admin only to add or change banks.</p></div>');
++'</div>':'<div class="card"><p class="mut">Admin only to add or change banks.</p></div>');
 }catch(e){app.innerHTML=errBox(e);}}
 async function vUsers(){load();try{
 const ms=demo?[{id:'u1',name:'Demo Admin',email:'demo@flowmind.local',role:'ADMIN',isLocked:false}]
@@ -2937,16 +3004,36 @@ x.querySelector('[name=contactId]').value=v;
 x.querySelector('.partyin').value=b.dataset.name;
 x.classList.remove('open');}
 else if(a==='jump'){S.jump=v;S.txFilter=v;S.txQ='';S.txIn='all';S.txStatus='all';go('tx');}
-else if(a==='notifperm'){const nn=nat();
-if(nn&&nn.requestNotifications)nn.requestNotifications();
-else if('Notification' in window)await Notification.requestPermission();
-toast('Check the permission note.');setTimeout(vMore,600);}
-else if(a==='smartrem'){lsSet('cp_smart_rem',lsGet('cp_smart_rem')==='0'?'1':'0');
-S.notified=false;scheduleReminders();vMore();
-toast('Reminders on this phone '+(lsGet('cp_smart_rem')==='0'?'off':'on')+'.');}
-else if(a==='remdays'){const i=document.querySelector('[name=reminderDays]');if(i)i.value=v;}
-else if(a==='remtype'){b.classList.toggle('on');
-b.setAttribute('aria-pressed',String(b.classList.contains('on')));}
+else if(a==='smartrem'){const turnOn=lsGet('cp_smart_rem')==='0';
+if(!turnOn){lsSet('cp_smart_rem','0');S.notified=false;
+scheduleReminders();vMore();toast('Push notifications off on this phone.');}
+else{lsSet('cp_smart_rem','1');vMore();
+const nn=nat();let granted=null;
+if(nn&&nn.requestNotifications){nn.requestNotifications();
+const check=()=>{try{return nn.notificationStatus
+&&String(nn.notificationStatus()).startsWith('on');}catch(e){return false;}};
+if(check())granted=true;
+else{const t0=Date.now();const iv=setInterval(()=>{
+if(check()){clearInterval(iv);S.notified=false;scheduleReminders();
+toast('Push notifications on. 7:00 AM daily.');}
+else if(Date.now()-t0>90000)clearInterval(iv);},1000);
+const onBack=()=>{setTimeout(()=>{if(check()||document.hidden)return;
+clearInterval(iv);lsSet('cp_smart_rem','0');S.notified=false;
+scheduleReminders();if(S.view==='more')vMore();
+toast('Notifications not allowed. Switch on to try again.');},700);};
+window.addEventListener('focus',onBack,{once:true});}}
+else if('Notification' in window){
+granted=(await Notification.requestPermission())==='granted';}
+else granted=true;
+if(granted===true){S.notified=false;scheduleReminders();
+toast('Push notifications on. 7:00 AM daily.');}
+else if(granted===false){lsSet('cp_smart_rem','0');vMore();
+toast('Notifications not allowed. Switch on to try again.');}}}
+else if(a==='remtype'){if(!isAdmin()||readOnly()){
+toast('Admin only to change.');return;}
+b.classList.toggle('on');
+b.setAttribute('aria-pressed',String(b.classList.contains('on')));
+autoQueue(b.closest('[data-auto]'),true);}
 else if(a==='caladd'){S.addDate=S.calDay;S.addFrom=true;addKind='chqOut';S.kindOpen=false;go('add');toast('Date picked: '+S.calDay);}
 else if(a==='top')window.scrollTo({top:0,behavior:'smooth'});
 else if(a==='auditmore')await vAudit(true);
@@ -2981,14 +3068,13 @@ S.csvPreview=null;S.refs=null;dcClear();
 const msg='Added '+res.ok+', could not add '+res.errs.length
 +(res.errs.length?'. '+res.errs.slice(0,5).join(' '):'');
 vData();const el=$('#importmsg');if(el)el.textContent=msg;toast(msg);}
-else if(a==='txsave'){lsSet('cp_saved_filter',JSON.stringify({q:S.txQ||'',in:S.txIn||'all',status:S.txStatus||'all',sort:S.txSort||'dateDesc',filter:S.txFilter||'all'}));toast('Filter saved.');vTx();}
 else if(a==='txsaved'){try{const f=JSON.parse(lsGet('cp_saved_filter')||'{}');S.txQ=f.q||'';S.txIn=f.in||'all';S.txStatus=f.status||'all';S.txSort=f.sort||'dateDesc';S.txFilter=f.filter||'all';}catch(e){}vTx();}
 else if(a==='txclear'){S.txQ='';S.txIn='all';S.txStatus='all';S.txSort='dateDesc';S.txFilter='all';vTx();}
 else if(a==='txmore'){b.disabled=true;b.textContent='Loading…';await loadTx(S.txQ||'',true);}
-else if(a==='txfilter'){S.txFilter=v;vTx();}
-else if(a==='txin'){S.txIn=v;vTx();}
-else if(a==='txsort'){S.txSort=v;vTx();}
-else if(a==='txstatus'){S.txStatus=v;vTx();}
+else if(a==='txfilter'){S.txFilter=v;txRemember();vTx();}
+else if(a==='txin'){S.txIn=v;txRemember();vTx();}
+else if(a==='txsort'){S.txSort=v;txRemember();vTx();}
+else if(a==='txstatus'){S.txStatus=v;txRemember();vTx();}
 else if(a==='qamt'){const el=document.querySelector('.bigamt');if(el){el.value=v;el.focus();updateCalc();updateBalPrev();}}
 else if(a==='pref'){lsSet(v,lsGet(v)==='1'?'0':'1');applyPrefs();vMore();}
 else if(a==='setedit'){S.setEdit=S.setEdit===v?null:v;vMore();
@@ -3189,8 +3275,7 @@ dcClear();S.refs=null;vRecurring();}
 finally{delete S.recBusy[v];if(b.isConnected)b.textContent='✓ Create';}}
 else if(a==='recdel')askInline(b,'Delete this recurring? Old bills/invoices stay safe.',async()=>{
 if(!demo)await R('rpc_recurring_delete',{p_id:v});dcClear();toast('Recurring deleted.');vRecurring();});
-else if(a==='bankedit'){S.bankEdit=S.refs.banks.find(x=>x.id===v)||null;vBanks();}
-else if(a==='bankcancel'){S.bankEdit=null;vBanks();}
+else if(a==='bankedit'){S.bankEdit=S.bankEdit&&S.bankEdit.id===v?null:S.refs.banks.find(x=>x.id===v)||null;vBanks();}
 else if(a==='bankarchive')askInline(b,
 'Archive this primary bank account? Primary account cannot be deleted. It will be hidden, old records stay safe, and the next account becomes primary.'+bankWarn(v).replace(/\n+/g,' '),async()=>{busy(1);
 if(demo){toast('Demo only. Nothing is saved.');}
@@ -3288,25 +3373,10 @@ if(S.bankEdit)await R('rpc_update_bank',{p_id:S.bankEdit.id,p_bank_name:g('bankN
 else await R('rpc_create_bank',{p_bank_name:g('bankName'),p_account_number:g('accountNumber')||undefined,p_account_title:g('accountTitle')||undefined,p_opening_balance:g('openingBalance')||'0'});
 toast('Bank saved. Buffer/primary needs database update first.');}}
 S.bankEdit=null;S.refs=null;toast('Bank saved.');vBanks();}
-else if(kind==='reminders'){const days=reminderDays(g('reminderDays'));
-const on=k=>{const b=document.querySelector('[data-a=remtype][data-v='+k+']');
-return b?b.classList.contains('on'):true;};
-const vals={reminderDays:days,reminderCheques:on('cheque'),
-reminderBills:on('bill'),reminderInvoices:on('invoice')};
-if(!demo){const t=await R('rpc_update_reminders',{p_days:days,
-p_cheques:vals.reminderCheques,p_bills:vals.reminderBills,
-p_invoices:vals.reminderInvoices});
-if(t&&t.id)S.me.tenant=Object.assign({},S.me.tenant,t);}
-Object.assign(S.me.tenant,vals);snapSave({me:S.me},1);dcClear();
-S.notified=false;scheduleReminders();
-toast('Reminders: '+days+' days before. 7 AM phone note.');vMore();}
-else if(kind==='business'){const daily=Math.max(0,Number(g('dailyAverageSales'))||0);
-if(!demo){const t=await R('rpc_update_business',{p_business_name:g('businessName'),p_address:g('address')||undefined,p_phone:g('phone')||undefined,p_email:g('email')||undefined,p_currency:g('currency')||undefined,p_daily_average_sales:String(daily)});
-if(t&&t.id)S.me.tenant=Object.assign({},S.me.tenant,t);
-S.me.tenant.businessName=g('businessName');S.me.tenant.currency=g('currency');
-S.me.tenant.dailyAverageSales=String(daily);snapSave({me:S.me},1);shell();}
-else S.me.tenant.dailyAverageSales=String(daily);
-toast('Saved. Daily sales '+money(daily)+'/day included in decisions.');}
+else if(kind==='business'){await autoSend('business',
+{businessName:g('businessName'),phone:g('phone'),email:g('email'),
+address:g('address'),currency:g('currency').toUpperCase(),
+daily:g('dailyAverageSales')},form);}
 else if(kind==='user'){if(!demo)await R('rpc_add_member',{p_email:g('email'),p_name:g('name')||undefined,p_role:g('role')||'STAFF'});
 toast('User added.');vUsers();}
 else if(kind==='payreq'){const price=S.planPrice||2500;
@@ -3402,6 +3472,8 @@ if(e.target.classList&&e.target.classList.contains('partyin')){
 const x=e.target.closest('.partyxpd');
 if(x.querySelector('.partyopts .xopt'))x.classList.add('open');}});
 document.addEventListener('input',e=>{
+const af=e.target.closest&&e.target.closest('[data-auto]');
+if(af){if(isAdmin()&&!readOnly())autoQueue(af);return;}
 if(['title','intervalDays','startDate','endingDate'].includes(e.target.name)){
 const el=document.getElementById('recprev');
 if(el){const g=n=>{const x=document.querySelector('[name='+n+']');return x?x.value:'';};
@@ -3440,7 +3512,7 @@ const i2=document.getElementById('setfind');i2.focus();
 i2.setSelectionRange(i2.value.length,i2.value.length);}return;}
 if(e.target.id==='pcq'){S.txQ=e.target.value.trim();clearTimeout(txTimer);
 txTimer=setTimeout(()=>{if(S.view!=='tx')go('tx');},450);return;}
-if(e.target.id==='txq'){S.txQ=e.target.value.trim();
+if(e.target.id==='txq'){S.txQ=e.target.value.trim();txRemember();
 clearTimeout(txTimer);txTimer=setTimeout(()=>loadTx(S.txQ),300);return;}
 if(e.target.classList&&e.target.classList.contains('partyin')){
 const x=e.target.closest('.partyxpd'),q=e.target.value.trim().toLowerCase();
@@ -3455,6 +3527,9 @@ x.classList.toggle('open',any&&!!q);return;}
 if(e.target.classList&&(e.target.classList.contains('calcamt')
 ||e.target.name==='bankAccountId'||e.target.name==='fromAccountId')){
 updateCalc();updateBalPrev();}});
+document.addEventListener('focusout',e=>{
+const af=e.target.closest&&e.target.closest('[data-auto]');
+if(af&&isAdmin()&&!readOnly()&&autoPend)autoQueue(af,true);});
 document.addEventListener('change',e=>{
 if(e.target.classList&&e.target.classList.contains('closechk')){
 let done={};try{done=JSON.parse(lsGet('cp_close_'+today())||'{}');}catch(x){}

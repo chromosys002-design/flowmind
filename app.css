@@ -242,9 +242,9 @@ html.dark .setsec h3{color:#8ab4f8}
 .svalbtn{background:none;display:flex;align-items:center;gap:4px;padding:6px 2px;min-height:38px}
 .sact{background:none;color:var(--bd);font-weight:800;padding:8px 4px;min-height:38px}
 .sact.red{color:var(--bad)}
-.ssw{width:48px;height:28px;border-radius:99px;background:#cbd7e8;position:relative;flex:0 0 auto;padding:0}
-.ssw::after{content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #0003;transition:left .15s}
-.ssw.on{background:var(--b)}.ssw.on::after{left:23px}
+.ssw{width:32px;height:18px;min-height:18px;border-radius:99px;background:#cbd7e8;position:relative;flex:0 0 auto;padding:0}
+.ssw::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 4px #0003;transition:left .15s}
+.ssw.on{background:var(--b)}.ssw.on::after{left:16px}
 .setrow .badge{font-size:12px;min-width:22px;padding:2px 6px;margin:0}
 .setrow.hit{background:#fef3c7;border-radius:9px;padding-left:7px;padding-right:7px;box-shadow:inset 0 0 0 1px var(--warn)}
 html.dark .setrow .badge{font-size:12px;min-width:22px;padding:2px 6px;margin:0}
@@ -409,3 +409,6 @@ html.dark .addlist .xopt.on{background:#12233f}
 #backbar .crumb{display:inline}}
 .txhead{display:flex;align-items:center;gap:8px;margin:0 0 7px}.txhead p{margin:0;flex:1;min-width:0}.txexp{display:flex;gap:6px;flex:0 0 auto}.txexp .exp{display:inline-flex;align-items:center;gap:5px;min-height:34px;padding:5px 11px;border-radius:99px;font-size:13px}.txexp svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}.txexp .pdf{background:#fdecea;color:#b3261e;border:1px solid #f3c6c2}.txexp .csv{background:#e6f4ea;color:#137333;border:1px solid #b7dfc2}html.dark .txexp .pdf{background:#3a1714;color:#f2b8b5}html.dark .txexp .csv{background:#12351f;color:#a6dab5}@media(max-width:560px){.txhead .wide{display:none}}
 .bycs{font-size:11px;white-space:nowrap}
+.remnum{width:52px;padding:4px 6px;text-align:center;font-weight:800;border-radius:8px}
+.savedok{color:var(--ok);font-weight:800}
+.setform .setrow{cursor:default}
