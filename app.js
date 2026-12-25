@@ -1,5 +1,5 @@
 'use strict';
-const WEB_VER='2.0.19';
+const WEB_VER='2.0.26';const COPY='© '+new Date().getFullYear()+' ChromoSys';
 function effVer(native){return verCmp(WEB_VER,native||'0')>0?WEB_VER:String(native||WEB_VER);}
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function verCmp(a,b){a=String(a||'0').split('.');b=String(b||'0').split('.');
@@ -155,7 +155,6 @@ const n=Math.max(1,Math.floor(w/cw));return t.length>n?pdfShort(t,n):t;};
 const wrap=(t,n)=>{t=clean(t);const out=[];while(t.length>n){let i=t.lastIndexOf(' ',n);
 if(i<30)i=n;out.push(t.slice(0,i));t=t.slice(i).trim();}out.push(t);return out;};
 const bodyLines=lines.flatMap(l=>wrap(l,105));
-// Paginate: table rows, then totals/note; or plain lines.
 const pages=[];let cur={rows:[],lines:[],totals:false};
 const room=pi=>Math.floor((H-70-(pi===0?headH:58)-(cols.length?22:0))/rowH);
 if(cols.length){rows.forEach(r=>{if(cur.rows.length>=room(pages.length)){pages.push(cur);cur={rows:[],lines:[],totals:false};}
@@ -201,7 +200,7 @@ if(!pg.rows.length)c+=txt(L,y-4,9,false,'No entries.');}
 else pg.lines.forEach(l=>{c+=txt(L,y,9.5,false,l);y-=14;});
 if(pg.totals){y-=12;(o.totals||[]).forEach(t=>{c+=txt(L,y,t.bold?11:9.5,!!t.bold,t.text);y-=t.bold?17:14;});
 if(o.note){y-=4;c+=txt(L,y,8.5,false,o.note);}}
-c+=txt(L,36,8.5,false,'\u00a9 '+(o.year||new Date().getFullYear())+' FlowMind. All rights reserved.');
+c+=txt(L,36,8.5,false,'FlowMind by ChromoSys \u00b7 \u00a9 '+(o.year||new Date().getFullYear())+' ChromoSys. All rights reserved.');
 const pgTxt='Page '+(pi+1)+' of '+pages.length;
 c+=txt(R-pgTxt.length*8.5*0.52,36,8.5,false,pgTxt);return c;});
 let objs=['','','',''],off=[];
@@ -256,13 +255,27 @@ function nextChequeNo(rows,last){let mx=Number(last)||0;
 const m=String(r.label||r.title||r.chequeNo||'').match(/(\d+)\s*$/);
 if(m)mx=Math.max(mx,Number(m[1]));});
 return mx?String(mx+1):'';}
-function smartPick(items,todayStr){const lim=new Date(new Date(todayStr+'T00:00:00Z').getTime()+14*864e5).toISOString().slice(0,10);
-return (items||[]).filter(i=>
-(Number(i.amount||i.balanceDue||i.totalAmount||0)>=50000
-&&String(i.dueDate||i.date||'').slice(0,10)<=lim)
-||i.bucket==='overdue'||String(i.dueDate||'').slice(0,10)<todayStr
-||(String(i.kind||'').toLowerCase()==='cheque'
-&&String(i.dueDate||i.date||'').slice(0,10)===todayStr));}
+function reminderDays(v){const n=Math.round(Number(v));return isFinite(n)?Math.min(60,Math.max(0,n)):3;}
+function reminderTypes(t){t=t||{};return{cheque:t.reminderCheques!==false,
+bill:t.reminderBills!==false,invoice:t.reminderInvoices!==false};}
+function reminderPick(items,todayStr,days,types){const d=reminderDays(days);
+const lim=new Date(new Date(todayStr+'T00:00:00Z').getTime()+d*864e5).toISOString().slice(0,10);
+const ty=types||{cheque:true,bill:true,invoice:true};
+return (items||[]).filter(i=>{const k=String(i.kind||'').toLowerCase();
+const due=String(i.dueDate||i.date||'').slice(0,10);
+return ty[k]!==false&&due&&due<=lim&&Number(i.amount||i.balanceDue||i.totalAmount||0)>0;})
+.sort((a,b)=>String(a.dueDate||a.date)<String(b.dueDate||b.date)?-1:1);}
+function reminderNotes(items,todayStr,cur){const list=items||[];if(!list.length)return[];
+let out=0,inn=0;list.forEach(i=>{const a=Number(i.amount||i.balanceDue||i.totalAmount||0);
+if(txDirection(i)==='IN')inn+=a;else out+=a;});
+const notes=[{id:1,title:'FlowMind reminders',
+body:list.length+' due. Out '+fmtMoney(out,cur)+' \u00b7 In '+fmtMoney(inn,cur)+'.',view:'reminders'}];
+list.slice(0,20).forEach((i,n)=>{const due=String(i.dueDate||i.date||'').slice(0,10);
+const amt=fmtMoney(i.amount||i.balanceDue||i.totalAmount,cur);
+const who=i.contactName?' '+i.contactName:'';
+notes.push({id:n+2,title:(due<todayStr?'OVERDUE: ':due===todayStr?'DUE TODAY: ':'Due soon: ')
++(i.title||i.label||kindWord(i.kind)),body:who.trim()+(who?' \u00b7 ':'')+amt+' \u00b7 due '+due,view:'reminders'});});
+return notes;}
 function bestBank(banks){let best=null;(banks||[]).forEach(b=>{
 if(!best||Number(b.currentBalance||0)>Number(best.currentBalance||0))best=b;});
 return best?best.id:'';}
@@ -347,9 +360,6 @@ const TX_SORT=[['DATE',[['dateDesc','Newest'],['dateAsc','Oldest'],
 const TX_STATUS=[['all','All'],['waiting','Waiting/Pending'],['paid','Paid'],
 ['overdue','Overdue'],['partpaid','Part-paid'],['cleared','Cleared'],
 ['bounced','Bounced'],['cancelled','Cancelled'],['pending','Approval']];
-/* Search tab default: Cheque-out, Waiting/Pending incl. overdue
-(waiting bucket has no date cut), Cheque-date oldest first.
-Every tab tap resets; jump/PC word/saved/back keep theirs. */
 const TX_DEFAULT={q:'',in:'chqOut',status:'waiting',sort:'chequeDate',filter:'all'};
 function txResetDefault(s){s.txQ=TX_DEFAULT.q;s.txIn=TX_DEFAULT.in;
 s.txStatus=TX_DEFAULT.status;s.txSort=TX_DEFAULT.sort;
@@ -384,8 +394,7 @@ PARTIAL:{label:'Part paid',cls:'part'},PARTIALLY_PAID:{label:'Part paid',cls:'pa
 PAID:{label:'Paid',cls:'paid'},CLEARED:{label:'Cleared',cls:'cleared'},
 BOUNCED:{label:'Bounced',cls:'bounced'},CANCELLED:{label:'Cancelled',cls:'cancelled'}}[st]
 ||(kind==='cheque'?{label:'Pending',cls:'pend'}:{label:'Waiting',cls:'wait'});}
-function statusPill(r){/* local date here, or Overdue never renders */
-const c=cardStatus(r,new Date().toLocaleDateString('en-CA'));
+function statusPill(r){const c=cardStatus(r,new Date().toLocaleDateString('en-CA'));
 return c?' <span class="pill st-'+c.cls+'">'+c.label+'</span>':'';}
 function statusLabel(r,todayStr){const c=cardStatus(r,todayStr);
 return c?c.label:statusWord((r&&r.status)||'');}
@@ -500,11 +509,6 @@ if(a<1000)return s+Math.round(a);
 if(a<10000)return s+(Math.round(a/100)/10).toString().replace(/\.0$/,'')+'k';
 if(a<1000000)return s+Math.round(a/1000)+'k';
 return s+(Math.round(a/100000)/10).toString().replace(/\.0$/,'')+'m';}
-/* Day NET=IN-OUT exact day; sales IN today/future only; cheque-covered
-doc counted once (refs=all open docs/cheques). Past days show recorded
-money: cleared cheque full, paid doc cash-paid part only (cheque-paid
-part counts on the cheque, never twice), deposit/withdraw full; open
-past doc/cheque = overdue obligation. Approval-pending/transfer=0. */
 function calNet(events,dailySales,todayStr,refs,dates){
 const daily=Math.max(0,Number(dailySales)||0);
 const ev=(events||[]).filter(e=>e&&/^\d{4}-\d{2}-\d{2}$/.test(String(e.dueDate||e.date||'').slice(0,10)));
@@ -692,16 +696,9 @@ return known.concat(ids.filter(x=>!known.includes(x)));}
 function dashLayout(saved,ids,mainIds,state,sessionClosed){
 const main=mainIds.filter(id=>ids.includes(id));
 const restIds=ids.filter(id=>!main.includes(id));
-/* v6 = one-page dashboard, no cards: hero (verdict+cash) + sections in
-intelligent order (ids arrive in that order, short/long differ). Older
-state migrates once: intelligent order, main sections open, rest one-line
-closed rows, old custom order ignored. Drag after that is v6 custom. */
 const migrated=!!(state&&state.v===6&&state.migrated);
 const custom=!!(migrated&&state.custom);
 const order=custom?dashOrder(saved,ids):main.concat(restIds);
-/* Persisted closed state is never honoured on dashboard load: v2.0.5 could
-save all-closed and then every load stayed closed. Force main 5 open, rest
-collapsed. Only in-session tap choices (sessionClosed) survive a re-render. */
 const closed={};
 ids.forEach(id=>{closed[id]=sessionClosed&&sessionClosed[id]!=null
 ?!!sessionClosed[id]:!main.includes(id);});
@@ -745,7 +742,7 @@ function exportName(parts,ext){const seen={},p=[];
 if(v&&!seen[v.toLowerCase()]){seen[v.toLowerCase()]=1;p.push(v);}});
 const e=fileSlug(ext).toLowerCase()||'txt';
 return (p.length?p.join('_'):'FlowMind_Export')+'.'+e;}
-function exportMeta(name,mime){const M={pdf:'application/pdf',csv:'text/csv',json:'application/json',txt:'text/plain'};
+function exportMeta(name,mime){const M={pdf:'application/pdf',csv:'text/csv',json:'application/json',txt:'text/plain',png:'image/png'};
 let n=String(name||'').trim().replace(/[^A-Za-z0-9._-]+/g,'-').replace(/^-+|-+$/g,'');
 let ext=(n.match(/\.([A-Za-z0-9]+)$/)||[])[1];ext=ext?ext.toLowerCase():'';
 if(!M[ext]){ext=Object.keys(M).find(k=>M[k]===mime)||'txt';n=(n?n.replace(/\.[^.]*$/,''):'flowmind-export')+'.'+ext;}
@@ -798,22 +795,22 @@ function pinOk(v){return /^\d{4}$|^\d{6}$/.test(String(v||''));}
 function pollShouldRun(o){return !!(o&&o.visible&&o.online&&o.signedIn&&Number(o.members)>1&&!o.busy);}
 function pollHash(v){const t=JSON.stringify(v||null);let h=5381;for(let i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))>>>0;return h;}
 const SETTINGS_INDEX=[
+['needs','approve','approve approval waiting entries'],
+['needs','saved','saved offline queue waiting failed send retry discard'],
+['money','banks','banks bank account primary balance'],
+['money','buffer','buffer safe keep amount'],
+['money','sales','sales daily average sales per day'],
+['money','recurring','recurring repeat every days rent'],
+['money','reminders','reminders due soon days before cheque bill invoice notification'],
 ['business','details','details business name phone email address currency'],
-['business','sales','sales daily average sales per day'],
 ['business','users','users people staff admin add lock remove'],
 ['business','plan','plan trial billing payment subscription pay'],
 ['business','owner','owner super businesses'],
-['money','banks','banks bank account primary balance'],
-['money','buffer','buffer safe keep amount'],
-['money','approve','approve approval waiting entries'],
-['money','reminders','reminders due soon'],
-['money','recurring','recurring repeat every days rent'],
-['app','dark','dark theme night mode'],
-['app','text','text big font size'],
-['app','reminder','reminder smart notification permission allow'],
-['app','pin','pin lock code'],
-['app','order','order dashboard drag arrange reset'],
-['app','saved','saved offline queue waiting failed send retry discard'],
+['phone','dark','dark theme night mode'],
+['phone','text','text big font size'],
+['phone','reminder','reminder notification permission allow phone'],
+['phone','pin','pin lock code'],
+['phone','order','order dashboard drag arrange reset'],
 ['data','backup','backup save file download'],
 ['data','restore','restore bring back backup'],
 ['data','import','import csv upload old data'],
@@ -825,7 +822,7 @@ const SETTINGS_INDEX=[
 ['account','profile','profile name email role account'],
 ['account','password','password change reset'],
 ['account','logout','logout sign out'],
-['account','danger','danger wipe delete business']];
+['danger','danger','danger wipe delete business']];
 function settingsMatch(q){q=String(q||'').trim().toLowerCase();if(!q)return null;
 let best=null,score=0;
 for(const e of SETTINGS_INDEX){const words=e[2].split(' ');let sc=0;
@@ -834,7 +831,7 @@ else if(e[1].startsWith(q)||words.some(w=>w.startsWith(q)))sc=60;
 else if(e[2].includes(q))sc=40;
 if(sc>score){score=sc;best={group:e[0],row:e[1]};}}
 return best;}
-if(typeof module!=='undefined'&&module.exports)module.exports={realDate,amtParse,csvNorm,isSettled,recurOcc,txMatchQ,backupCounts,verOk,pinOk,cents,dedupeDocs,snapTrim,snapValid,SNAP_CAP,fmtMoney,esc,csvParse,csvMake,shortCode,monthGrid,txDirection,txLabel,normApprovals,dashKpis,forecastOverdue,pdfMake,pdfReport,pdfTotals,pdfDate,pdfShort,bankShort,pdfFitCols,waUrl,calcExpr,nextChequeNo,statusWord,kindWord,fieldWord,smartPick,bestBank,verCmp,WEB_VER,effVer,safePlan,bankBufferTotal,bankDeleteMsg,bankIsPrimary,TX_IN,TX_SORT,TX_STATUS,TX_DEFAULT,txResetDefault,txInMatch,txStatusMatch,cardStatus,statusPill,statusLabel,safeChequeAmt,sortTx,exportMeta,fileSlug,exportName,dashStory,decideHelpers,agingBuckets,topShare,dashHealth,scenarioNet,collectLateLow,applyDailySales,historyStats,dashOrder,dashLayout,periodWindow,TOP_DAYS,normTopDay,calDayEvents,calClean,calNet,calNetShort,recurringNextDates,payWait,whatIf,queueMine,queueKeepAfterLogout,queueLabel,queueFull,QUEUE_MAX,DEAD_MAX,QUEUE_BYTES,pollShouldRun,pollHash,duePhrase,cardDirLabel,settingsMatch,SETTINGS_INDEX};
+if(typeof module!=='undefined'&&module.exports)module.exports={realDate,amtParse,csvNorm,isSettled,recurOcc,txMatchQ,backupCounts,verOk,pinOk,cents,dedupeDocs,snapTrim,snapValid,SNAP_CAP,fmtMoney,esc,csvParse,csvMake,shortCode,monthGrid,txDirection,txLabel,normApprovals,dashKpis,forecastOverdue,pdfMake,pdfReport,pdfTotals,pdfDate,pdfShort,bankShort,pdfFitCols,waUrl,calcExpr,nextChequeNo,statusWord,kindWord,fieldWord,reminderDays,reminderTypes,reminderPick,reminderNotes,bestBank,verCmp,WEB_VER,effVer,safePlan,bankBufferTotal,bankDeleteMsg,bankIsPrimary,TX_IN,TX_SORT,TX_STATUS,TX_DEFAULT,txResetDefault,txInMatch,txStatusMatch,cardStatus,statusPill,statusLabel,safeChequeAmt,sortTx,exportMeta,fileSlug,exportName,dashStory,decideHelpers,agingBuckets,topShare,dashHealth,scenarioNet,collectLateLow,applyDailySales,historyStats,dashOrder,dashLayout,periodWindow,TOP_DAYS,normTopDay,calDayEvents,calClean,calNet,calNetShort,recurringNextDates,payWait,whatIf,queueMine,queueKeepAfterLogout,queueLabel,queueFull,QUEUE_MAX,DEAD_MAX,QUEUE_BYTES,pollShouldRun,pollHash,duePhrase,cardDirLabel,settingsMatch,SETTINGS_INDEX};
 if(typeof document!=='undefined'){(function(){
 const AUTH='https://ep-red-bonus-bi1lvl6z.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth';
 const DATA='https://ep-red-bonus-bi1lvl6z.apirest.c-5.ap-southeast-1.aws.neon.tech/neondb/rest/v1';
@@ -924,9 +921,6 @@ function snapRead(){if(snap)return snap;
 try{snap=JSON.parse(lsGet('cp_snap_v1')||'null');}catch(e){snap=null;}
 if(!snapValid(snap,lsGet('cp_tenant_id')))snap=null;return snap;}
 let snapPending=null,snapTimer=0,snapKeepAt=false;
-// Snapshot stringify is deferred to idle time so it never blocks
-// paint; patches coalesce. Flushed on hide/pagehide so a kill after
-// backgrounding does not lose the last state.
 function snapSave(patch,keepAt){if(demo)return;
 snapKeepAt=snapPending?snapKeepAt&&!!keepAt:!!keepAt;
 snapPending=Object.assign({},snapPending,patch);
@@ -951,7 +945,6 @@ function snapClear(){snap=null;snapPending=null;
 try{localStorage.removeItem('cp_snap_v1');}catch(e){}}
 document.addEventListener('visibilitychange',()=>{
 if(document.hidden)snapFlush();});
-// Adaptive sync: 20s poll visible+online+signed-in+multi-user only.
 let pollBusy=false,pollHashLast=0,memberCount=0,memberAt=0;
 async function pollTick(){if(demo||pollBusy)return;
 if(!S.me||document.hidden||navigator.onLine===false)return;
@@ -1038,39 +1031,44 @@ else if(sent)toast(sent+' saved '+(sent>1?'entries':'entry')+' sent'
 else if(manual)toast('Still no internet. '+queueMine(queueList(),t,uid).length+' waiting.');}
 window.addEventListener('online',()=>flushQueue());
 const nat=()=>window.FlowMindNative||null;
-// OTA crash rollback: a JS error before boot-ok means the staged OTA
-// bundle is broken; native rolls back to bundled assets once. Errors
-// after boot-ok are normal app errors and never roll back.
 let fmBooted=false;
 window.addEventListener('error',()=>{if(fmBooted)return;
 const n=nat();if(n&&n.rollbackOta)try{n.rollbackOta();}catch(e){}});
 function fmBootOk(){fmBooted=true;
 const n=nat();if(n&&n.bootOk)try{n.bootOk();}catch(e){}}
-let updVer=null,updBusy=0,updMsg='';
+let updVer=null,updBusy=0,updMsg='',updNotes=[];
+function updNotesNorm(x){const a=Array.isArray(x)?x:(x?[x]:[]);
+return a.map(v=>String(v||'').trim().slice(0,90)).filter(Boolean).slice(0,5);}
 function updBar(){let b=$('#updbar');
 if(!b){b=document.createElement('div');b.id='updbar';app.before(b);}
-b.hidden=!updVer||lsGet('cp_upd_later')===updVer+'|'+today();
+b.hidden=!updVer||S.view!=='home'||lsGet('cp_upd_later')===updVer+'|'+today();
 if(b.hidden)return;
 b.classList.toggle('ready',updBusy===2);
-b.innerHTML='<b>'+(updBusy===2?'Update ready \u2713'
+const notes=updNotes.length?'<ul class="updnotes">'+updNotes.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'';
+b.innerHTML='<div class="updinfo"><b>'+(updBusy===2?'Update ready \u2713'
 :updMsg?esc(updMsg):updBusy===1?'Downloading update\u2026 please wait'
-:'New version v'+esc(updVer)+' available')+'</b>'
+:'New version '+esc(updVer)+' available')+'</b>'
++(updBusy===2?'<small>Tap Refresh. Data safe, no sign out.</small>'
+:'<small>You have '+esc(WEB_VER)+' \u00b7 small update, data safe, no sign out</small>'+notes)+'</div>'
 +(updBusy===2?'<button data-a="updrefresh">Refresh</button>'
-:'<button data-a="updnow"'+(updBusy===1?' disabled':'')+'>Update</button>'
+:'<button data-a="updnow"'+(updBusy===1?' disabled':'')+'>Update now</button>'
 +'<button class="ghost" data-a="updlater">Later</button>');}
-async function updCheck(){const n=nat();if(demo||!n||!n.checkUpdate||!n.version)return;
-let cur=WEB_VER;try{cur=effVer(n.version());}catch(e){}
+async function updCheck(){if(demo)return;const n=nat();
+let cur=WEB_VER;try{if(n&&n.version)cur=effVer(n.version());}catch(e){}
 const known=lsGet('cp_upd_ver');
-if(verOk(known)&&verCmp(known,cur)>0){updVer=known;updBar();}
+if(verOk(known)&&verCmp(known,cur)>0){updVer=known;
+try{updNotes=updNotesNorm(JSON.parse(lsGet('cp_upd_notes')||'[]'));}catch(e){updNotes=[];}
+updBar();}
 if(Date.now()-(+lsGet('cp_upd_at')||0)<3600e3)return;
 lsSet('cp_upd_at',String(Date.now()));
 try{const r=await fetch('https://raw.githubusercontent.com/chromosys002-design/flowmind-releases/main/flowmind-manifest.json?t='+Date.now(),
 {cache:'no-store',signal:AbortSignal.timeout(10000)});const m=await r.json();
 if(verOk(m.version)&&verCmp(m.version,cur)>0){lsSet('cp_upd_ver',m.version);updVer=m.version;
-let natVer='';try{natVer=n.nativeVersion?n.nativeVersion():'';}catch(e){}
+updNotes=updNotesNorm(m.notes);lsSet('cp_upd_notes',JSON.stringify(updNotes));
+let natVer='';try{natVer=n&&n.nativeVersion?n.nativeVersion():'';}catch(e){}
 if(verOk(m.minNativeVersion)&&natVer&&verCmp(m.minNativeVersion,natVer)>0)
 updMsg='New version needs a new app install. Ask the owner.';}
-else{try{localStorage.removeItem('cp_upd_ver');}catch(e){}updVer=null;}
+else{try{localStorage.removeItem('cp_upd_ver');localStorage.removeItem('cp_upd_notes');}catch(e){}updVer=null;updNotes=[];}
 updBar();}catch(e){}}
 function b64(s){const b=new TextEncoder().encode(s);let o='';b.forEach(c=>o+=String.fromCharCode(c));return btoa(o);}
 const bizName=()=>(S.me&&S.me.tenant&&S.me.tenant.businessName)||'FlowMind';
@@ -1083,19 +1081,68 @@ catch(e){toast('Share failed. Trying download instead.');}}
 try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:m.mime}));
 a.download=m.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);return true;}
 catch(e){toast('Share/download failed. Try again.');return false;}}
+const shrBtn=(id,cls)=>'<button type="button" class="shr'+(cls||'')+'" data-a="cardshare" data-v="'+id
++'" title="Share as picture" aria-label="Share as picture"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="6" cy="12" r="2.6"/><circle cx="17" cy="5" r="2.6"/><circle cx="17" cy="19" r="2.6"/><path d="M8.3 10.8 14.7 6.2M8.3 13.2l6.4 4.6"/></svg></button>';
+function shareLines(el){const out=[],seen=new Set();
+el.querySelectorAll('.hrow,.nextrow,.tlrow,.item,.tile,.safebig,.bufrow,h3,p,.pick').forEach(n=>{
+if(n.closest('.carddays')||[...seen].some(x=>x.contains(n)))return;seen.add(n);
+const c=n.cloneNode(true);c.querySelectorAll('button,a,input,select,.actions').forEach(x=>x.remove());
+const t=[...c.querySelectorAll('*')].map(x=>x.childNodes.length&&[...x.childNodes].some(y=>y.nodeType===3)?[...x.childNodes].filter(y=>y.nodeType===3).map(y=>y.textContent).join(' '):'').join(' ')+' '+[...c.childNodes].filter(y=>y.nodeType===3).map(y=>y.textContent).join(' ');
+const v=t.replace(/\s+/g,' ').trim();if(v&&v.length>1)out.push(v);});
+return out.slice(0,16);}
+function shareCard(id,btn){const sec=id==='hero'?document.querySelector('.ophero'):btn.closest('.opsec');
+if(!sec)return;const hb=sec.querySelector('.op-h b'),hs=sec.querySelector('.op-h span');
+const title=id==='hero'?'Cash':(hb?hb.textContent.trim():'FlowMind');
+const sub=id==='hero'?sec.querySelector('.oph1 b').textContent.trim():(hs?hs.textContent.trim():'');
+let lines=id==='hero'?shareLines(sec):shareLines(sec.querySelector('.op-b')||sec);
+if(id==='graph')lines=['Future cash graph — open FlowMind to see the chart.'].concat(lines);
+if(!lines.length)lines=['Nothing here yet.'];
+const W=720,cv=document.createElement('canvas'),x=cv.getContext('2d');
+const wrap=t=>{const r=[];let cur='';t.split(' ').forEach(w=>{if(x.measureText(cur+' '+w).width>640&&cur){r.push(cur);cur=w;}else cur=cur?cur+' '+w:w;});if(cur)r.push(cur);return r;};
+x.font='400 21px system-ui,sans-serif';
+const rows=lines.map(l=>wrap(l));const H=268+rows.reduce((a,r)=>a+r.length*27+13,0);
+cv.width=W;cv.height=H;x.fillStyle='#fff';x.fillRect(0,0,W,H);
+x.fillStyle='#174ea6';x.fillRect(0,0,W,104);x.fillStyle='#fff';
+x.font='800 27px system-ui,sans-serif';x.fillText(bizName(),36,44);
+x.font='400 19px system-ui,sans-serif';x.globalAlpha=.9;
+x.fillText('FlowMind by ChromoSys · '+today()+(S.sharePer?' · '+S.sharePer:''),36,76);x.globalAlpha=1;
+x.fillStyle='#10233f';x.font='800 30px system-ui,sans-serif';
+x.fillText(title+(sub?' · '+sub:''),36,146);
+x.fillStyle='#5b6b82';x.font='600 20px system-ui,sans-serif';
+if(S.shareNet)x.fillText(S.shareNet,36,176);
+let y=S.shareNet?212:190;
+rows.forEach(r=>{x.fillStyle='#10233f';x.font='400 21px system-ui,sans-serif';
+r.forEach(l=>{x.fillText(l,36,y);y+=27;});y+=13;
+x.strokeStyle='#e6edf7';x.beginPath();x.moveTo(36,y-22);x.lineTo(W-36,y-22);x.stroke();});
+x.fillStyle='#5b6b82';x.font='400 18px system-ui,sans-serif';
+x.fillText('FlowMind by ChromoSys · '+COPY+'. All rights reserved.',36,H-28);
+const name=dlName([title,today()],'png'),url=cv.toDataURL('image/png'),n=nat();
+if(n&&n.shareFile){let nv='';try{nv=n.nativeVersion?n.nativeVersion():'';}catch(e){}
+if(verOk(nv)&&verCmp(nv,'2.0.24')<0){toast('Picture share needs the new app install. Ask the owner.');return;}
+try{window.__fmShare=(ok,msg)=>{if(!ok)toast(msg||'Share failed. Try again.');};
+n.shareFile(name,'image/png',url.split(',')[1]);return;}catch(e){}}
+cv.toBlob(async bl=>{try{const f=new File([bl],name,{type:'image/png'});
+if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:name});return;}}catch(e){if(e&&e.name==='AbortError')return;}
+const a=document.createElement('a');a.href=URL.createObjectURL(bl);a.download=name;a.click();
+setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast('Picture saved.');},'image/png');}
+function checkPendingView(){try{const n=nat();
+if(n&&n.pendingView&&n.pendingView()==='reminders'&&S.me)go('reminders');}catch(e){}}
+window.__fmPendingView=checkPendingView;
 async function scheduleReminders(){if(demo||S.notified)return;S.notified=true;const n=nat();if(!n||!n.scheduleNotifications)return;
-try{const pair=await Promise.all([R('rpc_reminders'),
+try{if(lsGet('cp_smart_rem')==='0'){if(n.cancelNotifications)n.cancelNotifications();return;}
+const ten=(S.me&&S.me.tenant)||{},days=reminderDays(ten.reminderDays),types=reminderTypes(ten);
+const pair=await Promise.all([R('rpc_reminders'),
 dc('recurring',()=>R('rpc_recurring_list')).catch(()=>null)]);
-const r=pair[0];let items=asList(r,'items');
+let items=asList(pair[0],'items');
 try{const rec=asList(pair[1],'items');
-items=items.concat(recurOcc(rec,today(),plusDays(14))
-.map(x=>Object.assign({},x,{bucket:x.dueDate<today()?'overdue':x.dueDate===today()?'today':'dueSoon'})));}
+items=items.concat(recurOcc(rec,today(),plusDays(days))
+.map(x=>Object.assign({},x,{title:x.label,bucket:x.dueDate<today()?'overdue':x.dueDate===today()?'today':'dueSoon'})));}
 catch(e){}
-const smart=lsGet('cp_smart_rem')!=='0';
-const count=smart?smartPick(items,today()).length:items.length;
-if(!count){if(n.cancelNotifications)try{n.cancelNotifications();}catch(e){}return;}
+items=reminderPick(items,today(),days,types);
+if(!items.length){if(n.cancelNotifications)try{n.cancelNotifications();}catch(e){}return;}
 const at=new Date();at.setHours(7,0,0,0);if(at<=new Date())at.setDate(at.getDate()+1);
-n.scheduleNotifications(JSON.stringify([{id:1,title:'FlowMind',body:count+' important payment(s) due.',at:at.toISOString()}]));
+n.scheduleNotifications(JSON.stringify(reminderNotes(items,today(),cur())
+.map(x=>Object.assign({},x,{at:at.toISOString()}))));
 }catch(e){S.notified=false;}}
 const DEMO={dash:{totalCash:'1250000.00',totalReceivables:'480000.00',totalPayables:'210000.00',pendingIncomingCheques:'150000.00',pendingOutgoingCheques:'90000.00',pendingApprovals:2,upcomingCheques:[{id:'cq9',chequeNo:'CHQ-9002',contactId:'c3',contactName:'City Pharma',amount:'150000.00',type:'INCOMING',dueDate:plusDays(2)},{id:'cq8',chequeNo:'CHQ-9001',contactId:'c2',contactName:'Beta Supplies',amount:'90000.00',type:'OUTGOING',dueDate:plusDays(6)}],
 bankAccounts:[{id:'b1',bankName:'Demo Bank',accountNumber:'00112233',currentBalance:'850000.00',bufferAmount:'30000.00',isPrimary:true},{id:'b2',bankName:'City Bank',accountNumber:'998877',currentBalance:'400000.00',bufferAmount:'20000.00'},{id:'b3',bankName:'HNB',accountNumber:'158010007406',currentBalance:'900000.00',bufferAmount:'0'}],
@@ -1129,11 +1176,8 @@ cal:[{id:'p1',kind:'invoice',date:plusDays(-5),dueDate:plusDays(-5),issueDate:pl
 {id:'1',kind:'invoice',date:today(),title:'INV-101',contactName:'Alpha Traders',amount:'120000.00',direction:'IN'},
 {id:'2',kind:'bill',date:today(),title:'BILL-55',contactName:'Beta Supplies',amount:'60000.00',direction:'OUT'},
 {id:'3',kind:'cheque',date:today(),title:'CHQ-9001',contactName:'Beta Supplies',amount:'90000.00',direction:'OUT'}]};
-/*inside buttons never close. Boxes expanded by default; Graph stays open until manually closed*/
+/*Boxes expanded by default; Graph stays open until manually closed*/
 const TABS=[['home','⌂','Dashboard'],['tx','⌕','Search'],['add','+','Add'],['cal','▦','Calendar'],['more','⚙','Settings']];
-/* Back buttons: sub-pages only, main tabs clean. Add shows Back
-only when opened from a card/calendar/recurring (S.addFrom),
-never from the plain Add tab. Back = one page, same as phone back. */
 const MAIN_VIEWS=['home','tx','add','cal','more'];
 const VIEW_LABEL={home:'Dashboard',tx:'Search',add:'Add',cal:'Calendar',more:'Settings',
 approvals:'To approve',reminders:'Reminders',banks:'Banks',users:'Users',billing:'Payment plan',
@@ -1143,9 +1187,6 @@ support:'more',data:'more',super:'more',audit:'more',recurring:'more',history:'t
 function isSubView(v){return !!v&&!MAIN_VIEWS.includes(v);}
 function backShow(view,addFrom){return isSubView(view)||(view==='add'&&!!addFrom);}
 function backFallback(view){return VIEW_PARENT[view]||'home';}
-/* Unsaved typed form? Compare each field with its starting value,
-so prefilled edit forms are clean until the user really types.
-Search boxes, tick boxes and file pickers never count. */
 function formDirty(){
 for(const f of app.querySelectorAll('form')){
 for(const el of f.querySelectorAll('input,select,textarea')){
@@ -1160,7 +1201,6 @@ if(String(el.value==null?'':el.value)!==String(el.defaultValue==null?'':el.defau
 }}
 return false;}
 function doBack(){
-/* Nested one-step states first: edit bank -> Banks list, etc. */
 if(S.view==='banks'&&S.bankEdit){S.bankEdit=null;vBanks();return true;}
 if(S.view==='recurring'&&S.recEdit){S.recEdit=null;vRecurring();return true;}
 if(S.view==='data'&&(S.csvPreview||S.restorePv)){S.csvPreview=null;S.restorePv=null;vData();return true;}
@@ -1169,16 +1209,14 @@ S.addFrom=false;go(prev,true);return true;}
 function goBack(btn){
 const ov=document.querySelector('.photo-overlay');
 if(ov){ov.remove();return true;}
-if(document.getElementById('pinlock'))return true;/* never bypass PIN */
+if(document.getElementById('pinlock'))return true;
 if(!S.me)return false;
 if(formDirty()){
 const anchor=btn||document.querySelector('#backbar .backbtn');
 askInline(anchor,'Leave without saving? Typed changes will be lost.',()=>doBack());
 return true;}
-/* Nothing to go back to: Dashboard home = let phone exit. */
 if(S.view==='home'&&!(S.hist&&S.hist.length))return false;
 return doBack();}
-/* Header live clock: YYYY MMMM DD | H:M:S AM/PM, device local time. */
 function clockParts(d){const M=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const p=n=>String(n).padStart(2,'0');let h=d.getHours();const ap=h>=12?'PM':'AM';h=h%12||12;
 return{date:d.getFullYear()+' '+M[d.getMonth()]+' '+p(d.getDate()),
@@ -1195,7 +1233,7 @@ const pcTitle={home:'Dashboard',tx:'Search',add:'Add',cal:'Calendar',more:'Setti
 const pcSales=t?Math.max(0,Number(t.dailyAverageSales)||0):0;
 $('#top').classList.toggle('taphdr',!!t);
 $('#top').title=t?'Dashboard home':'';
-$('#top').innerHTML='<div class="hdrbrand"><b class="phtitle">FlowMind</b><b class="pctitle">'+pcTitle+'</b>'+(t?'<small class="phsub">'+esc(t.businessName)+(demo?' · Demo':'')
+$('#top').innerHTML='<div class="hdrbrand"><b class="phtitle">FlowMind <span class=bycs>by ChromoSys</span></b><b class="pctitle">'+pcTitle+'</b>'+(t?'<small class="phsub">'+esc(t.businessName)+(demo?' · Demo':'')
 +(S.syncing?' · Syncing…':S.offline?' · Offline · Updated '+(S.updated||'')
 :S.updated?' · Updated '+S.updated:'')+'</small><small class="pcsub">'
 +(S.syncing?'Syncing…':S.offline?'Offline · Updated '+(S.updated||''):'Updated '+(S.updated||'—'))
@@ -1204,13 +1242,13 @@ $('#top').innerHTML='<div class="hdrbrand"><b class="phtitle">FlowMind</b><b cla
 :'<div id="hdrclock" class="hdrclock" aria-hidden="true"></div>')
 +(t?'<input id="pcq" class="pcsearch" type="search" placeholder="Search name, cheque no, amount…" aria-label="Search">'
 +'<span class="pcavatar" aria-hidden="true">'+esc(String(t.businessName||'F').trim().charAt(0).toUpperCase()||'F')+'</span>':'');
+document.documentElement.style.setProperty('--hdrh',$('#top').offsetHeight+'px');
 const nav=$('#nav');nav.hidden=!S.me;
 const bd=S.badges||{};
-nav.innerHTML='<div class="navbrand"><b>FlowMind</b><small>Know your cash.<br>Know your safe cheque.</small></div>'
+nav.innerHTML='<div class="navbrand"><b>FlowMind</b><small>by ChromoSys<br>Know your cash.<br>Know your safe cheque.</small></div>'
 +TABS.map(x=>'<button data-a="go" data-v="'+x[0]+'" class="'+(S.view===x[0]?'on':'')+'"><span>'+x[1]
 +(bd[x[0]]?'<i class="badge">'+bd[x[0]]+'</i>':'')+'</span>'+x[2]+'</button>').join('')
-+(t?'<div class="navbiz"><b>'+esc(t.businessName)+'</b><small>'+esc(statusWord((S.me.user&&S.me.user.role)||''))+' · '+esc(t.currency||'LKR')+' · App '+WEB_VER+'</small></div>':'');
-/* Bottom Add only (no floating +): tap or long-press opens Add type expand. */
++(t?'<div class="navbiz"><b>'+esc(t.businessName)+'</b><small>'+esc(statusWord((S.me.user&&S.me.user.role)||''))+' · '+esc(t.currency||'LKR')+' · App '+WEB_VER+'<br>'+COPY+'</small></div>':'');
 const addBtn=nav.querySelector('[data-v="add"]');
 if(addBtn){addBtn.setAttribute('aria-label','Add new entry');
 let holdT=null;
@@ -1236,7 +1274,7 @@ if(qn||dn)qb.innerHTML=(qn?qn+' waiting to send':'')
 let tb=$('#topbtn');
 if(!tb){tb=document.createElement('button');tb.id='topbtn';tb.textContent='↑ Top';
 tb.dataset.a='top';document.body.appendChild(tb);}
-tb.hidden=!(S.me&&S.view==='tx'&&window.scrollY>600);startClock();}
+tb.hidden=!(S.me&&S.view==='tx'&&window.scrollY>600);startClock();updBar();}
 function go(v,replace){if(v==='add')S.addScroll=true;if(v==='add'&&readOnly()&&!demo){toast('Plan ended or locked. You can look, but not add. See Payment plan.');v='billing';}if(!replace&&S.me&&S.view&&S.view!==v){S.hist=S.hist||[];S.hist.push(S.view);if(S.hist.length>30)S.hist.shift();}
 if(v==='home'&&S.view!=='home')S.dashResetClosed=true;
 S.view=v;shell();({home:vHome,tx:vTx,cal:vCal,add:vAdd,more:vMore,approvals:vApprovals,reminders:vReminders,banks:vBanks,users:vUsers,billing:vBilling,support:vSupport,data:vData,super:vSuper,audit:vAudit,history:vHistory,edit:vEdit,recurring:vRecurring}[v]||vHome)();}
@@ -1280,7 +1318,8 @@ else body='<h2>Sign in</h2><form data-form="login">'
 +fld('Email',inp('email','email',S.otpEmail,'1'))
 +'<button class="ghost">Send</button></form>',false);
 app.innerHTML='<div class="row" style="margin-bottom:12px">'+tab('login')+tab('signup')+'</div>'
-+'<div class="card">'+errBox(err)+body+'</div>';}
++'<div class="card">'+errBox(err)+body+'</div>'
++'<p class="setfoot">FlowMind by ChromoSys<br>'+COPY+'. All rights reserved.</p>';}
 async function ensureSession(){const wasCached=!!(S.me&&S.fromCache);
 let r=await rpc('rpc_me',{p_tenant_id:localStorage.getItem('cp_tenant_id')});
 if(r&&!r.tenant){const raw=localStorage.getItem('cp_pending_business');
@@ -1296,16 +1335,12 @@ if(!wasCached||switched)S.refs=null;
 stampUpdated();S.syncing=false;S.offline=false;snapSave({me:r});
 try{localStorage.removeItem('cp_last_view');localStorage.removeItem('cp_last_entry');localStorage.removeItem('cp_last_bank');}catch(e){}
 if(!wasCached||switched){S.hist=[];go('home',true);}else shell();
-scheduleReminders();
+scheduleReminders();checkPendingView();
 setTimeout(()=>{if(demo)return;
-// Cold start: no Search/Calendar prefetch (each loads its own paged
-// data when opened). Only refs (shared by Home/Add) warm in parallel
-// with the dashboard's own parallel calls.
 loadRefs(wasCached&&!switched).then(()=>{if(wasCached&&S.view==='home')vHome();})
 .catch(()=>{});flushQueue();},400);}
 async function doLogin(email,password){await authPost('/sign-in/email',{email:email,password:password});
 S.jwt=null;await getToken();await ensureSession();}
-/*Advanced graph*/
 function chartHtml(series,story,help,dailySales,buffer){buffer=Math.max(0,Number(buffer!=null?buffer:(story&&story.buffer))||0);
 if(!series.length)return '<p class="mut">No graph data in this period.</p>';
 let cum=0,salesCum=0;
@@ -1644,13 +1679,7 @@ const tlVisible=tc.story.timeline.length>7
 ?tlRows.slice(0,7).join('')+xpd('More dates · '+(tlRows.length-7),tlRows.slice(7).join(''),false)
 :timeline;
 const doc=(x,no,kind)=>txCard({id:x.id,kind:kind,label:x[no],contactId:x.contactId,contactName:x.contactName,contactPhone:x.contactPhone,amount:x.balanceDue,balanceDue:x.balanceDue,totalAmount:x.totalAmount,dueDate:x.dueDate,status:x.status||'UNPAID',approvalStatus:x.approvalStatus,noEdit:1});
-S.summary='FlowMind cash summary - '+((S.me&&S.me.tenant.businessName)||'')+' '+today()
-+'\n'+story.verdict+' for '+perLabel+'. Bank now: '+money(story.bank)
-+(dailySales?'\nDaily average sales included: '+money(dailySales)+'/day':'')
-+'\nComing in: '+money(story.inflow)+'  Going out: '+money(story.outflow)
-+'\nNET: '+money(story.netPos)+'  Period net: '+money(story.net)+'  Period lowest net: '+money(story.low.cum)+' on '+story.low.date
-+'\nTo approve: '+k.pending
-+'\nOverdue to receive: '+money(ov.receivables)+' overdue to pay: '+money(ov.payables);
+S.sharePer=perLabel;S.shareNet='NET '+money(story.netPos)+' · BANK '+money(story.bank);
 const closeKey='cp_close_'+today();let closeDone={};
 try{closeDone=JSON.parse(lsGet(closeKey)||'{}');}catch(e){}
 const closeItems=[['over','Check overdue ('+((d.overdueInvoices||[]).length+(d.overdueBills||[]).length)+')'],
@@ -1724,7 +1753,7 @@ danger:dayRow('danger')
 helpers:helpHtml,
 history:histHtml,
 timeline:dayRow('timeline')
-+'<div class="tlrow"><span><b>Today</b><small>Bank cash now</small></span>'
++'<div class="tlrow"><span><b>Cash in Bank</b></span>'
 +'<span class="right"><b>'+money(tc.story.bank)+'</b></span></div>'
 +tlVisible
 +'<div class="tlrow"><span><b>NET</b><small>Bank + period net</small></span>'
@@ -1741,9 +1770,7 @@ banks:'<p class="mut">Total buffer '+money(buffer)+' · sum of bank account buff
 overdue:(((d.overdueInvoices||[]).map(x=>doc(x,'invoiceNo','invoice')).join('')
 +(d.overdueBills||[]).map(x=>doc(x,'billNo','bill')).join(''))
 ||'<p class="mut">No overdue invoice or bill.</p>'),
-close:closeItems.map(x=>'<label class="pick" style="display:flex;padding:7px 0"><input type="checkbox" class="closechk" data-v="'+x[0]+'"'+(closeDone[x[0]]?' checked':'')+'> '+esc(x[1])+'</label>').join(''),
-share:'<div class="row"><button class="ghost" data-a="reportpdf">PDF</button>'
-+'<button class="ghost" data-a="summarywa">WhatsApp</button></div>'};
+close:closeItems.map(x=>'<label class="pick" style="display:flex;padding:7px 0"><input type="checkbox" class="closechk" data-v="'+x[0]+'"'+(closeDone[x[0]]?' checked':'')+'> '+esc(x[1])+'</label>').join('')};
 const titles={verdict:'Verdict · '+vc.win.label,
 story:'Cash · '+perLabel+' · NET '+money(story.netPos),
 donext:'Do next · '+dcx.win.label,
@@ -1759,14 +1786,11 @@ safe:'Safe dates · '+(safe[0]&&safe[0].date?dstr(safe[0].date):'next 5'),
 graph:'Graph · Future cash '+C.graph.win.label,
 banks:'Banks · '+money(k.cash)+' · buffer '+money(buffer),
 overdue:'Overdue · collect '+money(ov.receivables)+' · pay '+money(ov.payables),
-close:'Close · today',share:'Share · PDF · WhatsApp'};
+close:'Close · today'};
 const mainIds=longMode?['verdict','story','health','risk','trend']
 :['verdict','story','donext','safecard','timeline'];
-/* One-page dashboard, no cards (owner): hero verdict+cash, then sections
-intelligent order decision/action/safety/detail, long health/risk/trend.
-Main sections open, rest one-line rows expand inline; tap, hold-drag, days. */
-const SHORT_IDS=['verdict','story','donext','safecard','timeline','danger','overdue','graph','banks','helpers','safe','history','health','risk','trend','close','share'];
-const LONG_IDS=['verdict','story','health','risk','trend','timeline','safecard','donext','danger','overdue','graph','history','banks','helpers','safe','close','share'];
+const SHORT_IDS=['verdict','story','donext','safecard','timeline','danger','overdue','graph','banks','helpers','safe','history','health','risk','trend','close'];
+const LONG_IDS=['verdict','story','health','risk','trend','timeline','safecard','donext','danger','overdue','graph','history','banks','helpers','safe','close'];
 const boxIds=(longMode?LONG_IDS:SHORT_IDS).slice();
 let savedOrder=[];try{savedOrder=JSON.parse(lsGet(dashOrderKey())||'[]');}catch(e){}
 const layout=dashLayout(savedOrder,boxIds,mainIds,dashStateLoad(),
@@ -1786,7 +1810,7 @@ const truncWarn=[['cheques',d.upcomingCheques,d.upcomingChequesTotal],
 const heroCls=vc.story.verdict.toLowerCase();
 const hero='<section class="ophero '+heroCls+'">'
 +'<div class="oph1"><span class="opdot"></span><b>'+vc.story.verdict+'</b><small>'+esc(vc.win.label.toUpperCase())+'</small>'
-+'<button type="button" class="ophfind" data-a="jump" data-v="'+jumpV+'" title="See in Search" aria-label="See in Search">Find</button></div>'
++'<button type="button" class="ophfind" data-a="jump" data-v="'+jumpV+'" title="See in Search" aria-label="See in Search">Find</button>'+shrBtn('hero',' onhero')+'</div>'
 +'<p>Lowest <b>'+dstr(vc.story.low.date)+'</b> · period net <b>'+(vc.story.low.cum<0?'−':'+')+short(Math.abs(vc.story.low.cum))+'</b>'
 +(vc.story.verdict==='DANGER'?' · short <b>'+short(vc.story.short)+'</b>, collect before then'
 :vc.story.verdict==='LOW'?' · below buffer <b>'+short(buffer)+'</b> — collect before then'
@@ -1803,9 +1827,9 @@ const hero='<section class="ophero '+heroCls+'">'
 +((Number(ov.receivables)||Number(ov.payables))?' · overdue collect '+short(ov.receivables)+' · pay '+short(ov.payables):'')
 +'</p></section>';
 const secHead=id=>{const t=titles[id]||id,i=t.indexOf(' · ');
-return '<button type="button" class="op-h" data-a="dashbox" data-v="'+id
+return '<div class="op-hrow"><button type="button" class="op-h" data-a="dashbox" data-v="'+id
 +'" aria-expanded="'+(!S.boxClosed[id])+'"><b>'+esc(i<0?t:t.slice(0,i))+'</b>'
-+'<span>'+esc(i<0?'':t.slice(i+3))+'</span><i>›</i></button>';};
++'<span>'+esc(i<0?'':t.slice(i+3))+'</span><i>›</i></button>'+shrBtn(id)+'</div>';};
 app.innerHTML=hero
 +(readOnly()?'<p class="err" role="alert">Plan ended or locked. Looking only, no adding. <button class="ghost" data-a="go" data-v="billing">Billing</button></p>':'')
 +(S.fromCache&&S.snapAt&&new Date(S.snapAt).toLocaleDateString('en-CA')!==today()
@@ -1824,7 +1848,7 @@ app.innerHTML=hero
 +(id==='safecard'||id==='risk'?' tint':'')
 +(S.boxClosed[id]?' closed':'')+'" data-box="'+id+'">'
 +secHead(id)+'<div class="op-b">'+boxes[id]+'</div></section>').join('')
-+'<section class="opsec pchrt" data-box="hrt"><button type="button" class="op-h" data-a="dashbox" data-v="hrt" aria-expanded="true"><b>Health · Risk · Trend</b><span>'+esc(perLabel)+'</span><i>›</i></button><div class="op-b">'
++'<section class="opsec pchrt" data-box="hrt"><div class="op-hrow"><button type="button" class="op-h" data-a="dashbox" data-v="hrt" aria-expanded="true"><b>Health · Risk · Trend</b><span>'+esc(perLabel)+'</span><i>›</i></button>'+shrBtn('hrt')+'</div><div class="op-b">'
 +hrow('Runway','Bank cover',health.runwayDays==null?'30+ days':health.runwayDays+' days',health.runwayDays!=null&&health.runwayDays<30?'warn':'')
 +hrow('Collect speed','Customers pay',health.collectSpeed==null?'—':health.collectSpeed+' days',health.collectSpeed>45?'warn':'')
 +hrow('Bounce test',rc.help.bounceChq?'Big cheque in bounces':'No cheque in waiting',rc.help.bounceChq?(rc.help.bounceLow<0?'Danger':'Still safe'):'Safe',rc.help.bounceLow<0?'bad':'good')
@@ -1832,14 +1856,6 @@ app.innerHTML=hero
 +'</div></section></div>';
 initDashDrag();
 if(S.restoreScroll!=null){window.scrollTo(0,S.restoreScroll);S.restoreScroll=null;}
-S.report={name:'dashboard',title:'Cash Report',file:['Cash-Report',perLabel,today()],filters:'Period-'+perLabel,lines:[
-story.verdict+' for '+perLabel,'Bank now: '+money(story.bank)
-+'  Coming in: '+money(story.inflow)+'  Going out: '+money(story.outflow)
-+'  NET: '+money(story.netPos),
-(dailySales?'Daily average sales included: '+money(dailySales)+'/day':'Sales: none'),
-'Period lowest net: '+money(story.low.cum)+' on '+story.low.date+'  To approve: '+k.pending,
-'Overdue to receive: '+money(ov.receivables)+'  overdue to pay: '+money(ov.payables),'','Banks:']
-.concat((d.bankAccounts||[]).map(b=>bankShort(b.bankName)+(b.accountNumber?'-'+b.accountNumber:'')+'  '+money(b.currentBalance)))};
 scheduleReminders();
 }catch(e){app.innerHTML=errBox(e)+'<button data-a="go" data-v="home">Retry</button>';}}
 const bankNameOf=r=>{const b=S.refs&&S.refs.banks.find(x=>x.id===(r.bankAccountId||r.fromAccountId||r.toAccountId));
@@ -1875,10 +1891,6 @@ note:'Note: long names shortened with ... in this PDF. Cheque and bank numbers a
 const cardReg={};let cardSeq=0;
 function regCard(r){const k='c'+(++cardSeq);cardReg[k]=r;return k;}
 const ab=(a,l,k,cls,full)=>'<button class="'+(cls||'ghost')+'" data-a="'+a+'" data-k="'+k+'"'+(full?' title="'+full+'" aria-label="'+full+'"':'')+'>'+l+'</button>';
-function partyLink(r){if(!r.contactName)return esc(r.contactName||'');
-if(!r.contactId)return esc(r.contactName);
-return '<button type="button" class="partyname" data-a="partyhist" data-id="'
-+esc(r.contactId)+'" data-v="'+esc(r.contactName)+'">'+esc(r.contactName)+'</button>';}
 function cardActions(r){if(r.recurring)return '<div class="actions card-actions"><span class="mut">Recurring: creates on '+esc(r.dueDate)+'</span></div>';
 const k=regCard(r),kind=String(r.kind||'').toLowerCase(),
 st=String(r.status||'').toUpperCase(),dir=txDirection(r);
@@ -2079,9 +2091,18 @@ return true;};
 rows=sortTx(rows.filter(keep).concat(S.txOcc||[]),sort,today());
 S.tx=rows;stampUpdated();
 const total=(demo?rows.length:(S.txTotal!=null?S.txTotal:rows.length))+(S.txOcc||[]).length;
-if(box)box.innerHTML='<p class="mut" style="margin:0 0 6px">'+rows.length+' shown of '+total+' found'
+const txTot=rows.reduce((t,r)=>{const a=Number(r.amount!=null?r.amount:(r.balanceDue!=null?r.balanceDue:r.totalAmount))||0;
+return t+(txDirection(r)==='OUT'?-a:txDirection(r)==='IN'?a:0);},0);
+const ico=d=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>';
+if(box)box.innerHTML='<div class="txhead"><p class="mut"><b>'+rows.length+'<span class="wide"> shown</span> of '+total+'<span class="wide"> found</span></b>'
++' \u00b7 <span class="wide">Total </span><b class="'+(txTot<0?'bad':'good')+'">'
++(txTot<0?'\u2212':txTot>0?'+':'')+fmtMoney(Math.abs(txTot)).replace(/\.00$/,'')+'</b>'
 +((S.txOcc||[]).length?' (incl. '+(S.txOcc||[]).length+' recurring coming)':'')
-+(S.txCapped?' · searched first 2,000, narrow the word':'')+'</p>'
++(S.txCapped?' \u00b7 searched first 2,000, narrow the word':'')+'</p>'
++'<div class="txexp"><button class="exp pdf" data-a="txpdf" title="PDF report" aria-label="PDF report">'
++ico('M7 3h7l4 4v14H7zM14 3v4h4M10 13h5M10 17h5')+'PDF</button>'
++'<button class="exp csv" data-a="txcsv" title="CSV report" aria-label="CSV report">'
++ico('M4 5h16v14H4zM4 10h16M4 15h16M9 5v14M15 5v14')+'CSV</button></div></div>'
 +(rows.length?rows.map(txRow).join(''):'<p class="mut">Nothing found.</p><div class="row"><button class="ghost" data-a="txclear">Clear</button><button class="ghost" data-a="go" data-v="add">Add</button></div>')
 +(!demo&&!txClientQ(q||'')&&S.txRows.length<(S.txTotal||0)
 ?'<button class="ghost" data-a="txmore" style="width:100%" title="Load more" aria-label="Load more">More</button><p class="mut">'+S.txRows.length+'/'+S.txTotal+'</p>':'');
@@ -2116,11 +2137,7 @@ TX_SORT.map(g=>grp(g[0])+'<div class="xgrid txchips wide">'
 +'<div class="row" style="margin:6px 0"><button class="ghost" data-a="txsave" title="Save filter" aria-label="Save filter">Save</button>'
 +(lsGet('cp_saved_filter')?'<button class="ghost" data-a="txsaved" title="Saved filter" aria-label="Saved filter">Saved</button>':'')
 +'<button class="ghost" data-a="txclear">Clear</button></div>'
-+'<div class="card" id="txlist" style="margin-top:8px"></div>'
-+'<div class="card dl"><h3>Download</h3><div class="row">'
-+'<button class="danger" data-a="txpdf">PDF</button>'
-+'<button class="ok" data-a="txcsv">CSV</button>'
-+'</div></div>';loadTx(S.txQ||'');}
++'<div class="card" id="txlist" style="margin-top:8px"></div>';loadTx(S.txQ||'');}
 async function vCal(){if(!S.calY||!/^\d{4}-\d{2}-\d{2}$/.test(S.calDay||'')){
 const n=new Date();S.calY=n.getFullYear();S.calM=n.getMonth();S.calDay=today();}
 load();const grid=monthGrid(S.calY,S.calM),from=grid[0].date,to=grid[41].date;
@@ -2281,7 +2298,7 @@ app.innerHTML='<div class="addrow"><h2>Add</h2>'
 +'<div id="photoprev"></div>'
 +'<div class="actions" style="display:flex"><button name="mode" value="save">Save</button>'
 +'<button name="mode" value="again" class="ghost">Again</button></div></form></div>';
-S.kindOpen=false;if(S.addScroll){S.addScroll=false;requestAnimationFrame(()=>{const fc=document.getElementById('addform');if(fc)window.scrollTo(0,Math.max(0,fc.getBoundingClientRect().top+window.scrollY-64));});}const amtEl=document.querySelector('.bigamt');if(amtEl&&!S.dup)setTimeout(()=>amtEl.focus({preventScroll:true}),50);
+S.kindOpen=false;if(S.addScroll){S.addScroll=false;requestAnimationFrame(()=>{const fc=document.getElementById('addform');if(fc)window.scrollTo(0,Math.max(0,fc.getBoundingClientRect().top+window.scrollY-($('#top').offsetHeight+8)));});}const amtEl=document.querySelector('.bigamt');if(amtEl&&!S.dup)setTimeout(()=>amtEl.focus({preventScroll:true}),50);
 updateBalPrev();updateCalc();
 if(addKind==='chqOut')(async()=>{const el=document.getElementById('safehint');if(!el)return;
 try{const f=demo?DEMO.fc:await dc('fc90',()=>R('rpc_forecast',{p_days:90}));
@@ -2430,7 +2447,6 @@ function vMore(){const n=nat();let ver='';
 ver=WEB_VER;try{if(n&&n.version)ver=effVer(n.version());}catch(e){}
 const adm=isAdmin(),ten=S.me.tenant,usr=S.me.user;
 const owner=String(usr.email||'').toLowerCase()==='chromosys002@gmail.com';
-if(S.setOpen===undefined)S.setOpen='business';
 const short=v=>(cur()==='LKR'?'Rs ':cur()+' ')
 +Math.round(Number(v)||0).toLocaleString('en-US');
 const sales=Number(ten.dailyAverageSales)||0;
@@ -2450,21 +2466,24 @@ let planTxt=demo?'Trial · 9 days left'
 :statusWord(ten.subscriptionStatus||ten.plan||'Free')
 +(ten.subscriptionEndsAt?' · ends '+String(ten.subscriptionEndsAt).slice(0,10):'');
 const usersN=S.setUsers!=null?S.setUsers:(demo?2:memberCount||null);
-const lastBackup=lsGet('cp_last_backup');
 const badge=n=>n?'<i class="badge">'+esc(n)+'</i>':'';
-const row=(id,label,sub,btn)=>'<div class="setrow'+(S.setHit===id?' hit':'')
-+'" data-setrow="'+id+'"><div class="setmain"><b>'+esc(label)+'</b>'
-+(sub?'<small>'+esc(sub)+'</small>':'')+'</div>'+(btn||'')+'</div>';
-const goBtn=(v,label,aria)=>'<button type="button" class="ghost setbtn" data-a="go" data-v="'
-+v+'" aria-label="'+esc(aria||label)+'">'+esc(label)+'</button>';
-const editBtn=id=>'<button type="button" class="ghost setbtn" data-a="setedit" data-v="'
-+id+'" aria-label="'+(id==='details'?'Business details':id==='sales'
-?'Daily average sales':id==='pin'?'PIN lock':'About')+'">Edit</button>';
-const group=(id,title,sum,body,bdg)=>{const on=S.setOpen===id;
-return '<div class="xpd acc setgroup'+(on?' open':'')+'" data-setgroup="'+id+'">'
-+'<button type="button" class="xpd-h" data-a="xpd" aria-expanded="'+on+'"><span><b>'
-+esc(title)+'</b>'+badge(bdg)+'<small class="mut">'+esc(sum)+'</small></span></button>'
-+'<div class="xpd-b">'+body+'</div></div>';};
+const row=(id,ic,label,sub,right,act)=>{const p=act?act.split(':'):null;
+return '<div class="setrow'+(S.setHit===id?' hit':'')+'" data-setrow="'+id+'"'
++(p?' data-a="'+p[0]+'"'+(p[1]?' data-v="'+p[1]+'"':''):'')
++'><i class="sic '+ic[0]+'">'+ic.slice(1)+'</i><div class="setmain"><b>'+label
++'</b>'+(sub?'<small>'+esc(sub)+'</small>':'')+'</div>'+(right||'')+'</div>';};
+const chev=v=>(v?'<span class="sval">'+esc(v)+'</span>':'')+'<span class="schev">\u203a</span>';
+const goBtn=(v,val)=>'<button class="svalbtn" data-a="go" data-v="'
++v+'" aria-label="'+esc(val||'Open')+'">'+chev(val)+'</button>';
+const editBtn=(id,val)=>'<button class="svalbtn" data-a="setedit" data-v="'
++id+'" aria-label="Edit">'+chev(val)+'</button>';
+const actBtn=(a,label,cls)=>'<button class="sact '+(cls||'')
++'" data-a="'+a+'">'+label+'</button>';
+const swBtn=(a,v,on,aria)=>'<button class="ssw'+(on?' on':'')
++'" data-a="'+a+'"'+(v?' data-v="'+v+'"':'')+' aria-label="'+esc(aria)
++'" aria-pressed="'+!!on+'"></button>';
+const sec=(title,body,hint)=>body?'<div class="setsec"><h3>'+title+'</h3>'
++(hint?'<p class="sethint">'+hint+'</p>':'')+body+'</div>':'';
 const hid=(name,val)=>'<input type="hidden" name="'+name+'" value="'+esc(val||'')+'">';
 const bizForm=part=>'<form data-form="business" class="setform">'
 +(part==='details'
@@ -2476,26 +2495,25 @@ const bizForm=part=>'<form data-form="business" class="setform">'
 +hid('dailyAverageSales',ten.dailyAverageSales||'0')
 :fld('Daily average sales',inp('dailyAverageSales','number',
 ten.dailyAverageSales||'0','','0'))
-+'<p class="mut">Expected sales money per day, from today. Always included '
-+'in Dashboard decisions. No on/off switch. Put 0 for none.</p>'
++'<p class="mut">Expected sales per day, from today. Always included. Put 0 for none.</p>'
 +hid('businessName',ten.businessName)+hid('phone',ten.phone)
 +hid('email',ten.email)+hid('address',ten.address)+hid('currency',cur()))
 +'<button>Save</button></form>';
 const pinForm=lsGet('cp_pin')
-?'<p class="mut">PIN is on. App asks for PIN when you open it.</p>'
+?'<p class="mut">PIN is on.</p>'
 +'<form data-form="pinchange" class="setform">'
 +fld('Current PIN',inp('pinold','password','','1'))
 +fld('New PIN (4 or 6 digits, blank = remove)',inp('pinnew','password'))
 +'<button>Save</button></form>'
-:'<p class="mut">Set a 4 or 6-digit PIN (6 is stronger). You stay signed in.</p>'
+:'<p class="mut">Set a 4 or 6-digit PIN. You stay signed in.</p>'
 +'<form data-form="pinset" class="setform">'
 +fld('New PIN (4 or 6 digits)',inp('pinnew','password','','1'))
 +fld('Type PIN again',inp('pinnew2','password','','1'))
 +'<button>Set</button></form>';
 const savedBody=(savedN||other)
-?row('saved','Saved',savedN+' waiting/failed'
-+(other?' · '+other+' other business/user':''),
-(qMine.length?'<button type="button" class="ghost setbtn" data-a="sendqueue">Send</button>':''))
+?row('saved','a\u2709','Saved entries',savedN+' waiting to send on this phone'
++(other?' \u00b7 '+other+' other business/user':''),
+(qMine.length?actBtn('sendqueue','Send'):''))
 +(qMine.length?'<p class="mut">Waiting: '+esc(qMine.map(queueLabel).join(', '))+'</p>':'')
 +(dMine.length?'<p class="err">Could not send. Nothing deleted. Retry, or Discard.</p>'
 +dMine.map(x=>'<div class="entry"><div class="item"><div><b>'+esc(queueLabel(x))
@@ -2505,76 +2523,101 @@ const savedBody=(savedN||other)
 +'<button class="danger" data-a="deaddiscard" data-v="'+esc(x.id||'')
 +'">Discard</button></div></div>').join(''):'')
 +(other?'<p class="mut">Other saved entries: sign in there to send.</p>':''):'';
-app.innerHTML='<h2>Settings</h2>'
+const dark=lsGet('cp_dark')==='1',big=lsGet('cp_big')==='1',
+smart=lsGet('cp_smart_rem')!=='0',pinOn=!!lsGet('cp_pin');
+const remDays=reminderDays(ten.reminderDays),remTy=reminderTypes(ten);
+const remSw=(k,label,on)=>'<div class="setrow"><div class="setmain"><b>'+label
++'</b></div><button type="button" class="ssw'+(on?' on':'')
++'" data-a="remtype" data-v="'+k+'" aria-label="'+label+'" aria-pressed="'+!!on+'"></button></div>';
+const remForm='<form data-form="reminders" class="setform">'
++'<p class="mut">Phone note at 7:00 AM for cheques, bills and invoices due within these days. Overdue always. Same for whole business.</p>'
++fld('Remind me before ___ days',inp('reminderDays','number',remDays,'1','0 to 60'))
++'<div class="actions" style="flex-wrap:nowrap">'+[1,3,7,14].map(d=>'<button type="button" class="ghost" data-a="remdays" data-v="'+d+'">'+d+'d</button>').join('')+'</div>'
++remSw('cheque','Cheques',remTy.cheque)+remSw('bill','Bills',remTy.bill)
++remSw('invoice','Invoices',remTy.invoice)
++(adm&&!readOnly()?'<button>Save</button>':'<p class="mut">Admin only to change.</p>')+'</form>';
+app.innerHTML='<div class="setpage"><h2>Settings</h2>'
++'<p class="setsub">Everything on one page. Just scroll.</p>'
++'<div class="setprof"><i class="setava">'+esc(String(ten.businessName||'F').trim().charAt(0).toUpperCase())
++'</i><div class="setmain"><b>'+esc(ten.businessName)+'</b><small>'
++esc((usr.email||'')+' \u00b7 '+statusWord(usr.role||''))+'</small></div>'
++'<span class="setplan">Plan '+esc(planTxt.split(' \u00b7 ')[0])+'</span></div>'
 +'<input id="setfind" type="search" placeholder="Find setting" value="'
 +esc(S.setFind||'')+'" autocomplete="off" enterkeyhint="search" aria-label="Find setting">'
 +'<p class="mut" id="setnote" hidden>No setting found.</p>'
-+group('business','Business','Sales '+short(sales)+'/day · '+cur(),
-row('details','Details','Name · Phone · Email · Address',editBtn('details'))
-+(S.setEdit==='details'?bizForm('details'):'')
-+row('sales','Sales',short(sales)+' / day · always counted',editBtn('sales'))
++sec('Needs you',(adm&&approveN?row('approve','r\u2713','Approve',
+'Waiting for you',badge(approveN)+chev(''),'go:approvals'):'')
++savedBody,'When something is waiting.')
++sec('Money \u2014 every day',
+row('banks','b🏦','Banks','Accounts, balances',
+goBtn('banks',banks.length+(banks.length===1?' account':' accounts')),'go:banks')
++row('buffer','g🛡','Buffer','Keep-safe per bank',
+goBtn('banks',short(buffer)),'go:banks')
++row('sales','g📈','Daily sales','Always counted',
+editBtn('sales',short(sales)+' / day'),'setedit:sales')
 +(S.setEdit==='sales'?bizForm('sales'):'')
-+row('users','Users',(usersN?usersN+' people · ':'')+statusWord(usr.role||''),goBtn('users','Open'))
-+row('plan','Plan',planTxt,goBtn('billing','Open','Payment plan'))
-+(owner?row('owner','Owner','All businesses',goBtn('super','Open','Owner businesses')):''))
-+group('money','Money','Banks '+banks.length+' · Buffer '+short(buffer)
-+(adm?' · Approve '+approveN:''),
-row('banks','Banks',banks.length+' accounts',goBtn('banks','Open'))
-+row('buffer','Buffer',short(buffer)+' total typed buffer',
-goBtn('banks',adm?'Edit':'Open','Buffer per bank account'))
-+(adm?row('approve','Approve',approveN+' waiting',goBtn('approvals','Open','To approve')+badge(approveN)):'')
-+row('reminders','Reminders','Due soon',goBtn('reminders','Open'))
-+row('recurring','Recurring','Every N days',goBtn('recurring','Open')),
-adm?approveN:0)
-+group('app','App','Dark '+(lsGet('cp_dark')==='1'?'On':'Off')
-+' · Text '+(lsGet('cp_big')==='1'?'Big':'Normal')
-+' · PIN '+(lsGet('cp_pin')?'On':'Off'),
-row('dark','Dark',lsGet('cp_dark')==='1'?'On':'Off',
-'<button type="button" class="ghost setbtn" data-a="pref" data-v="cp_dark" aria-label="Dark mode">'
-+(lsGet('cp_dark')==='1'?'Off':'On')+'</button>')
-+row('text','Text',lsGet('cp_big')==='1'?'Big':'Normal',
-'<button type="button" class="ghost setbtn" data-a="pref" data-v="cp_big" aria-label="Big text">'
-+(lsGet('cp_big')==='1'?'Normal':'Big')+'</button>')
-+row('reminder','Reminder','Smart · '+(lsGet('cp_smart_rem')==='0'?'Off':'On'),
-'<button type="button" class="ghost setbtn" data-a="smartrem" aria-label="Smart reminder">'
-+(lsGet('cp_smart_rem')==='0'?'On':'Off')+'</button>'
-+'<button type="button" class="ghost setbtn" data-a="notifperm">Allow</button>')
-+'<p class="mut">7 AM note only if big (50,000+) due in 14 days, overdue, or cheque today. '
-+'No note when nothing is due.</p><p class="mut" id="notifstat">Reminder permission: checking…</p>'
-+'<p class="mut">Saved dashboard and waiting entries are stored plain on this phone '
-+'(not locked by PIN). Keep the phone locked.</p>'
-+row('pin','PIN',lsGet('cp_pin')?'On':'Off',
-'<button type="button" class="ghost setbtn" data-a="setedit" data-v="pin" aria-label="PIN lock">'
-+(lsGet('cp_pin')?'Change':'Set')+'</button>')
++row('recurring','v\u21BB','Recurring','Every N days',
+goBtn('recurring',''),'go:recurring')
++row('reminders','a🔔','Reminders','Cheques \u00b7 Bills \u00b7 Invoices',
+editBtn('reminders',remDays+' days before'),'setedit:reminders')
++(S.setEdit==='reminders'?remForm:'')
++row('duesoon','a👀','Due soon','See what is coming',
+goBtn('reminders',''),'go:reminders'))
++sec('Business',
+row('details','b🏢','Details','Name \u00b7 Phone \u00b7 Email \u00b7 Address',
+editBtn('details',cur()),'setedit:details')
++(S.setEdit==='details'?bizForm('details'):'')
++row('users','t👥','Users','Who can sign in',
+goBtn('users',usersN?usersN+' people':''),'go:users')
++row('plan','a\u2605','Plan','Payment plan',
+goBtn('billing',planTxt),'go:billing')
++(owner?row('owner','v👑','Owner','Owner only',
+goBtn('super',''),'go:super'):''))
++sec('This phone',
+row('dark','x🌙','Dark','At night',
+swBtn('pref','cp_dark',dark,'Dark mode'),'pref:cp_dark')
++row('text','xA','Big text','Larger words',
+swBtn('pref','cp_big',big,'Big text'),'pref:cp_big')
++row('reminder','a🔔','Reminders here','7 AM note on this phone',
+actBtn('notifperm','Allow')
++swBtn('smartrem','',smart,'Reminders on this phone'))
++'<p class="sethint" id="notifstat">Reminder permission: checking\u2026</p>'
++'<p class="sethint">No note when nothing is due. Saved data is plain on this phone \u2014 keep it locked.</p>'
++row('pin','b🔒','PIN lock','PIN on open. Stay signed in',
+actBtn('setedit',pinOn?'Change':'Set'),'setedit:pin')
 +(S.setEdit==='pin'?pinForm:'')
-+row('order','Order','Hold Dashboard card, drag',
-'<button type="button" class="ghost setbtn" data-a="dashreset" aria-label="Dashboard order">Reset</button>')
-+savedBody,
-dMine.length)
-+group('data','Data',(adm?(lastBackup?'Backup '+lastBackup:'Backup ready'):'Import ready')
-+' · Saved '+savedN,
-(adm?row('backup','Backup','Plain file. Keep safe.',
-'<button type="button" class="ghost setbtn" data-a="backup">Save</button>')
-+row('restore','Restore','Check file first',goBtn('data','Open','Bring back backup')):'')
-+row('import','Import','CSV file',goBtn('data','Open','Add from CSV file'))
-+row('export','Export','CSV · PDF',goBtn('data','Open'))
-+(adm?row('history','History','Audit log',goBtn('audit','Open','History log')):''))
-+group('help','Help','Support · App '+ver,
-row('support','Support','Send message',goBtn('support','Open'))
-+row('update','Update','App '+ver,
-'<button type="button" class="ghost setbtn" data-a="update">Check</button>')
-+row('about','About',ten.businessName+' · '+statusWord(usr.role||''),
-'<button type="button" class="ghost setbtn" data-a="setedit" data-v="about">Open</button>')
-+(S.setEdit==='about'?'<p class="mut">FlowMind '+esc(ver)+' · '
-+esc(ten.businessName)+' · '+esc(usr.name||'')+' · '+esc(usr.email||'')
-+' · '+esc(statusWord(usr.role||''))+'</p>':''))
-+group('account','Account',usr.email||'',
-row('profile','Profile',(usr.name||'')+' · '+statusWord(usr.role||''),'')
-+row('password','Password','Code by email',
-'<button type="button" class="ghost setbtn" data-a="pwchange">Change</button>')
-+row('logout','Logout','This phone',
-'<button type="button" class="danger setbtn" data-a="logout">Logout</button>')
-+(adm?xpd('<b>Danger</b>','<p class="err">Danger: these cannot be undone. '
++row('order','x\u22EE\u22EE','Dashboard order','Hold and drag to move',
+actBtn('dashreset','Reset')))
++sec('Your data',
+(adm?row('backup','g\u2B07','Backup','Save a copy file',
+actBtn('backup','Save'),'backup')
++row('restore','b\u21BA','Restore','From a backup file',
+goBtn('data',''),'go:data'):'')
++row('import','t\u2B06','Import','Add from a CSV file',
+goBtn('data',''),'go:data')
++row('export','t\u2B07','Export','CSV \u00b7 PDF reports',
+goBtn('data',''),'go:data')
++(adm?row('history','x🕐','History','Audit log',
+goBtn('audit',''),'go:audit'):''))
++sec('Help',
+row('support','b💬','Support','Send a message',
+goBtn('support',''),'go:support')
++row('update','g\u21BB','Update','FlowMind '+ver,
+actBtn('update','Check'),'update')
++row('about','x\u2139','About','Version',
+editBtn('about',''),'setedit:about')
++(S.setEdit==='about'?'<p class="mut">FlowMind '+esc(ver)+' \u00b7 '
++esc(ten.businessName)+' \u00b7 '+esc(usr.name||'')+' \u00b7 '+esc(usr.email||'')
++' \u00b7 '+esc(statusWord(usr.role||''))+'<br>FlowMind by ChromoSys \u00b7 '+COPY+'. All rights reserved.</p>':''))
++sec('Account',
+row('profile','b👤','Profile',statusWord(usr.role||'')+' \u00b7 '+(usr.email||''),chev(''))
++row('password','x🔑','Password','Code by email',
+actBtn('pwchange','Change'),'pwchange')
++row('logout','r\u21AA','Logout','This phone',
+actBtn('logout','Logout','red'),'logout'))
++(adm?'<div class="setsec setdanger" data-setrow="danger">'
++xpd('<b>Danger</b><small>Delete entries / business \u2014 admin only</small>',
+'<p class="err">Danger: these cannot be undone. '
 +'Download a backup first.</p>'
 +'<form data-form="wipe">'+fld('Delete all entries, keep banks and users. Type WIPE',inp('confirm','text','','1'))
 +fld('Your password',inp('password','password','','1'))
@@ -2582,7 +2625,8 @@ row('profile','Profile',(usr.name||'')+' · '+statusWord(usr.role||''),'')
 +'<form data-form="deleteaccount">'+fld('Delete this whole business. Type DELETE',inp('confirm','text','','1'))
 +fld('Type business name exactly',inp('confirmBusinessName','text','','1'))
 +fld('Your password',inp('password','password','','1'))
-+'<button class="danger">Delete</button></form>',false,'acc dangerbox'):''));
++'<button class="danger">Delete</button></form>',false,'')+'</div>':'')
++'<p class="setfoot">FlowMind '+esc(ver)+' by ChromoSys \u00b7 Know your cash. Know your safe cheque.<br>'+COPY+'. All rights reserved.</p></div>';
 const ns=$('#notifstat');if(ns){let tx='Reminder permission: ';
 try{const nn=nat();tx+=nn&&nn.notificationStatus?nn.notificationStatus()
 :('Notification' in window?Notification.permission:'not available here');}
@@ -2619,11 +2663,11 @@ const r=demo?{count:2,currentBalance:'1250000',projectedBalanceAfterTomorrow:'11
 :await dc('rem',()=>R('rpc_reminders'),'reminders');
 let items=asList(r,'items');
 if(!demo){try{const rec=asList(await dc('recurring',()=>R('rpc_recurring_list')),'items');
-items=items.concat(recurOcc(rec,today(),plusDays(14)).map(x=>Object.assign({},x,
+items=items.concat(recurOcc(rec,today(),plusDays(reminderDays(S.me&&S.me.tenant&&S.me.tenant.reminderDays))).map(x=>Object.assign({},x,
 {title:x.label,bucket:x.dueDate===today()?'today':x.dueDate===plusDays(1)?'tomorrow':'dueSoon'})));}
 catch(e){}}
 app.innerHTML='<h2>Reminders</h2><div class="card"><p>Cash now <b>'+money(r&&r.currentBalance)+'</b></p>'
-+'<p class="mut">Cash after tomorrow: '+money(r&&r.projectedBalanceAfterTomorrow)+' · '+esc((r&&r.count)!=null?r.count:items.length)+' due soon</p></div>'
++'<p class="mut">Cash after tomorrow: '+money(r&&r.projectedBalanceAfterTomorrow)+' \u00b7 '+items.length+' due within '+reminderDays((r&&r.reminderDays)!=null?r.reminderDays:S.me&&S.me.tenant&&S.me.tenant.reminderDays)+' days + overdue. 7 AM phone note.</p></div>'
 +'<div class="card">'+(items.length?items.map(i=>txCard(Object.assign({},i,{label:i.title,balanceDue:i.amount,noEdit:1}))).join('')
 :'<p class="mut">Nothing due soon. Good.</p>')+'</div>'
 +xpd('Download','<button class="ghost" data-a="reportpdf">PDF</button>');
@@ -2848,11 +2892,9 @@ const en=e.target.closest('.entry');
 if(en){const was=en.classList.contains('open');
 document.querySelectorAll('.entry.open').forEach(x=>x.classList.remove('open'));
 if(!was)en.classList.add('open');return;}}
-/* Tap date/time top right -> Calendar, today selected. */
 if(S.me&&e.target.closest('#hdrclock')){const n=new Date();
 S.calY=n.getFullYear();S.calM=n.getMonth();S.calDay=today();S.addFrom=false;
 if(S.view==='cal'){shell();vCal();window.scrollTo({top:0,behavior:'smooth'});}else go('cal');return;}
-/* Tap rest of blue header bar -> Dashboard home (search box/buttons excluded). */
 if(S.me&&e.target.closest('#top')&&!e.target.closest('button,input,select,textarea,a,label')){
 if(S.view!=='home')go('home');else window.scrollTo({top:0,behavior:'smooth'});return;}
 const b=e.target.closest('[data-a]');if(!b)return;
@@ -2876,16 +2918,16 @@ S.homeTap=0;dcClear();S.refs=null;window.scrollTo(0,0);
 stampUpdated();toast('Updating…');vHome();}
 else{S.homeTap=v==='home'?now:0;
 if(MAIN_VIEWS.includes(v))S.addFrom=false;
-if(v==='tx')txResetDefault(S);/* every Search tab tap: default load */
+if(v==='tx')txResetDefault(S);
 if(v==='add'){if(S.addHold){S.addHold=false;return;}
 addKind='chqOut';S.kindOpen=false;S.addScroll=true;if(S.view==='add'){shell();vAdd();return;}}
 go(v);}}
-else if(a==='xpd'){/*One tap header toggles THIS box only*/const x=b.closest('.xpd'),was=x.classList.contains('open');
+else if(a==='xpd'){const x=b.closest('.xpd'),was=x.classList.contains('open');
 if(!was&&x.classList.contains('acc'))x.parentElement
 .querySelectorAll('.xpd.acc.open').forEach(o=>{o.classList.remove('open');
 o.querySelector('.xpd-h').setAttribute('aria-expanded','false');});
 x.classList.toggle('open',!was);b.setAttribute('aria-expanded',String(!was));
-if(x.dataset.setgroup)S.setOpen=was?null:x.dataset.setgroup;}
+}
 else if(a==='xopt'){const x=b.closest('.xsel'),hid=x.querySelector('input[type=hidden]');
 hid.value=v;x.querySelector('.xpd-h span').textContent=b.textContent;
 x.querySelectorAll('.xopt').forEach(o=>o.classList.toggle('on',o===b));
@@ -2901,9 +2943,11 @@ else if('Notification' in window)await Notification.requestPermission();
 toast('Check the permission note.');setTimeout(vMore,600);}
 else if(a==='smartrem'){lsSet('cp_smart_rem',lsGet('cp_smart_rem')==='0'?'1':'0');
 S.notified=false;scheduleReminders();vMore();
-toast('Smart reminder '+(lsGet('cp_smart_rem')==='0'?'off':'on')+'.');}
+toast('Reminders on this phone '+(lsGet('cp_smart_rem')==='0'?'off':'on')+'.');}
+else if(a==='remdays'){const i=document.querySelector('[name=reminderDays]');if(i)i.value=v;}
+else if(a==='remtype'){b.classList.toggle('on');
+b.setAttribute('aria-pressed',String(b.classList.contains('on')));}
 else if(a==='caladd'){S.addDate=S.calDay;S.addFrom=true;addKind='chqOut';S.kindOpen=false;go('add');toast('Date picked: '+S.calDay);}
-else if(a==='partyhist'){S.histView={kind:'contact',id:b.dataset.id,title:v};go('history');}
 else if(a==='top')window.scrollTo({top:0,behavior:'smooth'});
 else if(a==='auditmore')await vAudit(true);
 else if(a==='sendqueue')await flushQueue(true);
@@ -2920,8 +2964,7 @@ if(item)askInline(b,'Discard this saved '+queueLabel(item).toLowerCase()
 +'? It was never sent. This cannot be undone.',()=>{
 deadSave(deadList().filter(x=>x.id!==item.id));toast('Discarded.');
 if(S.view==='more')vMore();});}
-else if(a==='summarywa'){try{location.href=waUrl('',S.summary||'FlowMind daily summary');}
-catch(e){toast('WhatsApp could not open. Copy: '+(S.summary||''));}}
+else if(a==='cardshare')shareCard(v,b);
 else if(a==='checkall')document.querySelectorAll('.apprcheck').forEach(c=>c.checked=true);
 else if(a==='approveall'){const picks=[...document.querySelectorAll('.apprcheck:checked')];
 if(!picks.length){toast('Tick at least one entry.');return;}
@@ -2997,7 +3040,7 @@ window.__fmUpd=(ok,msg)=>{updBusy=ok?2:0;updMsg='';updBar();toast(ok?'Update rea
 const n=nat();try{if(n&&n.checkUpdate)n.checkUpdate();else{toast('Reloading latest version…');setTimeout(()=>location.reload(),400);}}
 catch(e){window.__fmUpd(0,'Update failed. Tap Check for update again.');}
 setTimeout(()=>{if(updBusy===1){updBusy=0;updMsg='Still checking or failed. Check internet, tap Update now.';updBar();}},30000);}
-else if(a==='updnow'){const n=nat();if(n&&n.checkUpdate){updBusy=1;updMsg='';updBar();
+else if(a==='updnow'){const n=nat();if(!n||!n.checkUpdate){toast('Reloading latest version\u2026');setTimeout(()=>location.reload(),400);return;}if(n&&n.checkUpdate){updBusy=1;updMsg='';updBar();
 window.__fmUpd=(ok,msg)=>{updBusy=ok?2:0;updMsg=ok?'':(msg||'Update failed. Check internet, tap Update now.');updBar();};
 try{n.checkUpdate();}catch(e){window.__fmUpd(0,'Update failed. Tap Update now again.');}
 setTimeout(()=>{if(updBusy===1){updBusy=0;updMsg='Still downloading or failed. Check internet, tap Update now.';updBar();}},25000);}}
@@ -3245,6 +3288,18 @@ if(S.bankEdit)await R('rpc_update_bank',{p_id:S.bankEdit.id,p_bank_name:g('bankN
 else await R('rpc_create_bank',{p_bank_name:g('bankName'),p_account_number:g('accountNumber')||undefined,p_account_title:g('accountTitle')||undefined,p_opening_balance:g('openingBalance')||'0'});
 toast('Bank saved. Buffer/primary needs database update first.');}}
 S.bankEdit=null;S.refs=null;toast('Bank saved.');vBanks();}
+else if(kind==='reminders'){const days=reminderDays(g('reminderDays'));
+const on=k=>{const b=document.querySelector('[data-a=remtype][data-v='+k+']');
+return b?b.classList.contains('on'):true;};
+const vals={reminderDays:days,reminderCheques:on('cheque'),
+reminderBills:on('bill'),reminderInvoices:on('invoice')};
+if(!demo){const t=await R('rpc_update_reminders',{p_days:days,
+p_cheques:vals.reminderCheques,p_bills:vals.reminderBills,
+p_invoices:vals.reminderInvoices});
+if(t&&t.id)S.me.tenant=Object.assign({},S.me.tenant,t);}
+Object.assign(S.me.tenant,vals);snapSave({me:S.me},1);dcClear();
+S.notified=false;scheduleReminders();
+toast('Reminders: '+days+' days before. 7 AM phone note.');vMore();}
 else if(kind==='business'){const daily=Math.max(0,Number(g('dailyAverageSales'))||0);
 if(!demo){const t=await R('rpc_update_business',{p_business_name:g('businessName'),p_address:g('address')||undefined,p_phone:g('phone')||undefined,p_email:g('email')||undefined,p_currency:g('currency')||undefined,p_daily_average_sales:String(daily)});
 if(t&&t.id)S.me.tenant=Object.assign({},S.me.tenant,t);
@@ -3379,8 +3434,8 @@ if(!S.setFind.trim()){if(S.setHit){S.setHit=null;vMore();
 const i2=document.getElementById('setfind');i2.focus();}return;}
 if(!m){if(note)note.hidden=false;return;}
 if(note)note.hidden=true;
-if(S.setOpen!==m.group||S.setHit!==m.row){
-S.setOpen=m.group;S.setHit=m.row;S.setScroll=true;vMore();
+if(S.setHit!==m.row){
+S.setHit=m.row;S.setScroll=true;vMore();
 const i2=document.getElementById('setfind');i2.focus();
 i2.setSelectionRange(i2.value.length,i2.value.length);}return;}
 if(e.target.id==='pcq'){S.txQ=e.target.value.trim();clearTimeout(txTimer);
@@ -3410,7 +3465,7 @@ return;}
 if(e.target.name==='bankAccountId'||e.target.name==='fromAccountId')updateBalPrev();});
 window.addEventListener('scroll',()=>{
 const tb=document.getElementById('topbtn');
-if(tb)tb.hidden=!(S.me&&S.view==='tx'&&window.scrollY>600);startClock();},{passive:true});
+if(tb)tb.hidden=!(S.me&&S.view==='tx'&&window.scrollY>600);startClock();updBar();},{passive:true});
 let tStart=null;
 document.addEventListener('touchstart',e=>{const t=e.changedTouches[0];
 tStart={x:t.clientX,y:t.clientY,at:Date.now(),
@@ -3514,14 +3569,11 @@ if(S.me&&S.day&&S.day!==today()){S.day=today();dcClear();S.refs=null;
 S.notified=false;scheduleReminders();go(S.view,true);}
 if(S.me&&hiddenAt&&Date.now()-hiddenAt>5*60*1000)showPinLock();}
 });
-/*Phone back = back one page, same as ‹ Back button.
-False only on Dashboard home with nothing behind: phone exits. */
 window.__fmBack=function(){return goBack(null);};
-/* init */
 (async function(){applyPrefs();shell();fmBootOk();updCheck();
 if(demo){const staff=new URLSearchParams(location.search).get('role')==='staff';
 S.me={user:{name:staff?'Demo Staff':'Demo',email:'demo@flowmind.local',role:staff?'STAFF':'ADMIN'},
-tenant:{id:'demo',businessName:'Demo Business',currency:'LKR',dailyAverageSales:'25000'}};S.badges={more:2,cal:3};go('home');return;}
+tenant:{id:'demo',businessName:'Demo Business',currency:'LKR',dailyAverageSales:'25000',reminderDays:3,reminderCheques:true,reminderBills:true,reminderInvoices:true}};S.badges={more:2,cal:3};go('home');return;}
 showPinLock(async()=>{
 const s=snapRead();
 if(s){S.me=s.me;S.refs=s.refs||null;S.days=s.days||30;S.period=s.period||S.days;
