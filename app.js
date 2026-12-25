@@ -1,5 +1,5 @@
 'use strict';
-const WEB_VER='2.0.16';
+const WEB_VER='2.0.19';
 function effVer(native){return verCmp(WEB_VER,native||'0')>0?WEB_VER:String(native||WEB_VER);}
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function verCmp(a,b){a=String(a||'0').split('.');b=String(b||'0').split('.');
@@ -347,6 +347,13 @@ const TX_SORT=[['DATE',[['dateDesc','Newest'],['dateAsc','Oldest'],
 const TX_STATUS=[['all','All'],['waiting','Waiting/Pending'],['paid','Paid'],
 ['overdue','Overdue'],['partpaid','Part-paid'],['cleared','Cleared'],
 ['bounced','Bounced'],['cancelled','Cancelled'],['pending','Approval']];
+/* Search tab default: Cheque-out, Waiting/Pending incl. overdue
+(waiting bucket has no date cut), Cheque-date oldest first.
+Every tab tap resets; jump/PC word/saved/back keep theirs. */
+const TX_DEFAULT={q:'',in:'chqOut',status:'waiting',sort:'chequeDate',filter:'all'};
+function txResetDefault(s){s.txQ=TX_DEFAULT.q;s.txIn=TX_DEFAULT.in;
+s.txStatus=TX_DEFAULT.status;s.txSort=TX_DEFAULT.sort;
+s.txFilter=TX_DEFAULT.filter;s.jump=null;return s;}
 function txStatusMatch(r,key,todayStr){
 if(!key||key==='all')return true;
 const st=String((r&&r.status)||'').toUpperCase(),
@@ -377,7 +384,8 @@ PARTIAL:{label:'Part paid',cls:'part'},PARTIALLY_PAID:{label:'Part paid',cls:'pa
 PAID:{label:'Paid',cls:'paid'},CLEARED:{label:'Cleared',cls:'cleared'},
 BOUNCED:{label:'Bounced',cls:'bounced'},CANCELLED:{label:'Cancelled',cls:'cancelled'}}[st]
 ||(kind==='cheque'?{label:'Pending',cls:'pend'}:{label:'Waiting',cls:'wait'});}
-function statusPill(r){const c=cardStatus(r,typeof today==='function'?today():'');
+function statusPill(r){/* local date here, or Overdue never renders */
+const c=cardStatus(r,new Date().toLocaleDateString('en-CA'));
 return c?' <span class="pill st-'+c.cls+'">'+c.label+'</span>':'';}
 function statusLabel(r,todayStr){const c=cardStatus(r,todayStr);
 return c?c.label:statusWord((r&&r.status)||'');}
@@ -826,13 +834,13 @@ else if(e[1].startsWith(q)||words.some(w=>w.startsWith(q)))sc=60;
 else if(e[2].includes(q))sc=40;
 if(sc>score){score=sc;best={group:e[0],row:e[1]};}}
 return best;}
-if(typeof module!=='undefined'&&module.exports)module.exports={realDate,amtParse,csvNorm,isSettled,recurOcc,txMatchQ,backupCounts,verOk,pinOk,cents,dedupeDocs,snapTrim,snapValid,SNAP_CAP,fmtMoney,esc,csvParse,csvMake,shortCode,monthGrid,txDirection,txLabel,normApprovals,dashKpis,forecastOverdue,pdfMake,pdfReport,pdfTotals,pdfDate,pdfShort,bankShort,pdfFitCols,waUrl,calcExpr,nextChequeNo,statusWord,kindWord,fieldWord,smartPick,bestBank,verCmp,WEB_VER,effVer,safePlan,bankBufferTotal,bankDeleteMsg,bankIsPrimary,TX_IN,TX_SORT,TX_STATUS,txInMatch,txStatusMatch,cardStatus,statusLabel,safeChequeAmt,sortTx,exportMeta,fileSlug,exportName,dashStory,decideHelpers,agingBuckets,topShare,dashHealth,scenarioNet,collectLateLow,applyDailySales,historyStats,dashOrder,dashLayout,periodWindow,TOP_DAYS,normTopDay,calDayEvents,calClean,calNet,calNetShort,recurringNextDates,payWait,whatIf,queueMine,queueKeepAfterLogout,queueLabel,queueFull,QUEUE_MAX,DEAD_MAX,QUEUE_BYTES,pollShouldRun,pollHash,duePhrase,cardDirLabel,settingsMatch,SETTINGS_INDEX};
+if(typeof module!=='undefined'&&module.exports)module.exports={realDate,amtParse,csvNorm,isSettled,recurOcc,txMatchQ,backupCounts,verOk,pinOk,cents,dedupeDocs,snapTrim,snapValid,SNAP_CAP,fmtMoney,esc,csvParse,csvMake,shortCode,monthGrid,txDirection,txLabel,normApprovals,dashKpis,forecastOverdue,pdfMake,pdfReport,pdfTotals,pdfDate,pdfShort,bankShort,pdfFitCols,waUrl,calcExpr,nextChequeNo,statusWord,kindWord,fieldWord,smartPick,bestBank,verCmp,WEB_VER,effVer,safePlan,bankBufferTotal,bankDeleteMsg,bankIsPrimary,TX_IN,TX_SORT,TX_STATUS,TX_DEFAULT,txResetDefault,txInMatch,txStatusMatch,cardStatus,statusPill,statusLabel,safeChequeAmt,sortTx,exportMeta,fileSlug,exportName,dashStory,decideHelpers,agingBuckets,topShare,dashHealth,scenarioNet,collectLateLow,applyDailySales,historyStats,dashOrder,dashLayout,periodWindow,TOP_DAYS,normTopDay,calDayEvents,calClean,calNet,calNetShort,recurringNextDates,payWait,whatIf,queueMine,queueKeepAfterLogout,queueLabel,queueFull,QUEUE_MAX,DEAD_MAX,QUEUE_BYTES,pollShouldRun,pollHash,duePhrase,cardDirLabel,settingsMatch,SETTINGS_INDEX};
 if(typeof document!=='undefined'){(function(){
 const AUTH='https://ep-red-bonus-bi1lvl6z.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth';
 const DATA='https://ep-red-bonus-bi1lvl6z.apirest.c-5.ap-southeast-1.aws.neon.tech/neondb/rest/v1';
 const $=s=>document.querySelector(s),app=$('#app');
 const demo=new URLSearchParams(location.search).get('demo')==='1';
-const S={jwt:null,me:null,view:'home',days:30,period:30,calY:0,calM:0,calDay:'',calEv:[],refs:null,tx:[],notified:false,otpEmail:'',otpPass:'',bankEdit:null};
+const S={jwt:null,me:null,view:'home',days:30,period:30,calY:0,calM:0,calDay:'',calEv:[],refs:null,tx:[],notified:false,otpEmail:'',otpPass:'',bankEdit:null,txQ:TX_DEFAULT.q,txIn:TX_DEFAULT.in,txStatus:TX_DEFAULT.status,txSort:TX_DEFAULT.sort,txFilter:TX_DEFAULT.filter};
 const today=()=>new Date().toLocaleDateString('en-CA');S.day=today();
 const cur=()=>S.me&&S.me.tenant?S.me.tenant.currency||'LKR':'LKR';
 const isAdmin=()=>!!(S.me&&S.me.user&&S.me.user.role==='ADMIN');
@@ -943,8 +951,7 @@ function snapClear(){snap=null;snapPending=null;
 try{localStorage.removeItem('cp_snap_v1');}catch(e){}}
 document.addEventListener('visibilitychange',()=>{
 if(document.hidden)snapFlush();});
-// Adaptive sync: 20s poll only visible+online+signed-in+multi-user.
-// Cheap check = dashboard summary hash; full refresh only on change.
+// Adaptive sync: 20s poll visible+online+signed-in+multi-user only.
 let pollBusy=false,pollHashLast=0,memberCount=0,memberAt=0;
 async function pollTick(){if(demo||pollBusy)return;
 if(!S.me||document.hidden||navigator.onLine===false)return;
@@ -1102,7 +1109,10 @@ bills:[{id:'bd1',no:'BILL-55',contactId:'c2',contactName:'Beta Supplies',balance
 {id:'bd2',no:'INV-778',contactId:'c3',contactName:'City Pharma',balanceDue:'145000.00',dueDate:plusDays(4)},
 {id:'bd3',no:'INV-902',contactId:'c4',contactName:'Delta Distributors',balanceDue:'98000.00',dueDate:plusDays(9)}],
 chqs:[{id:'cq1',contactId:'c3',amount:'45000.00',linkedBillId:null}],
-tx:[{id:'2',kind:'cheque',type:'CHEQUE_OUTGOING',date:today(),dueDate:plusDays(2),label:'Cheque 811202',chequeNo:'811202',contactId:'c2',contactName:'RICHWAY-UNILIVER',contactPhone:'0777654321',amount:'47514.00',status:'PENDING',bankAccountId:'b3'},
+tx:[{id:'8',kind:'cheque',type:'CHEQUE_OUTGOING',date:plusDays(-11),dueDate:plusDays(-4),label:'Cheque 811199',chequeNo:'811199',contactId:'c2',contactName:'Beta Supplies',contactPhone:'0777654321',amount:'63250.00',status:'PENDING',bankAccountId:'b3'},
+{id:'2',kind:'cheque',type:'CHEQUE_OUTGOING',date:today(),dueDate:plusDays(2),label:'Cheque 811202',chequeNo:'811202',contactId:'c2',contactName:'RICHWAY-UNILIVER',contactPhone:'0777654321',amount:'47514.00',status:'PENDING',bankAccountId:'b3'},
+{id:'10',kind:'cheque',type:'CHEQUE_OUTGOING',date:today(),dueDate:plusDays(6),label:'Cheque 9001',chequeNo:'9001',contactId:'c2',contactName:'Beta Supplies',contactPhone:'0777654321',amount:'90000.00',status:'PENDING',bankAccountId:'b3'},
+{id:'9',kind:'cheque',type:'CHEQUE_OUTGOING',date:plusDays(-16),dueDate:plusDays(-9),label:'Cheque 811190',chequeNo:'811190',contactId:'c2',contactName:'Beta Supplies',contactPhone:'0777654321',amount:'21000.00',status:'CLEARED',bankAccountId:'b3'},
 {id:'1',kind:'invoice',type:'INVOICE',date:today(),dueDate:plusDays(3),label:'Invoice INV-101',invoiceNo:'INV-101',contactId:'c1',contactName:'Alpha Traders',contactPhone:'0771234567',amount:'120000.00',balanceDue:'120000.00',totalAmount:'120000.00',status:'UNPAID',bankAccountId:null},
 {id:'4',kind:'bill',type:'BILL',date:today(),dueDate:plusDays(4),label:'Bill BILL-55',billNo:'BILL-55',contactId:'c2',contactName:'Beta Supplies',contactPhone:'0777654321',amount:'60000.00',balanceDue:'60000.00',totalAmount:'60000.00',status:'UNPAID',bankAccountId:null},
 {id:'5',kind:'cheque',type:'CHEQUE_INCOMING',date:today(),dueDate:plusDays(1),label:'Cheque 9002',chequeNo:'9002',contactId:'c1',contactName:'City Pharma',contactPhone:'0771234567',amount:'150000.00',status:'PENDING',bankAccountId:'b1'},
@@ -2107,8 +2117,10 @@ TX_SORT.map(g=>grp(g[0])+'<div class="xgrid txchips wide">'
 +(lsGet('cp_saved_filter')?'<button class="ghost" data-a="txsaved" title="Saved filter" aria-label="Saved filter">Saved</button>':'')
 +'<button class="ghost" data-a="txclear">Clear</button></div>'
 +'<div class="card" id="txlist" style="margin-top:8px"></div>'
-+xpd('Download','<div class="row"><button class="ghost" data-a="txcsv">CSV</button>'
-+'<button class="ghost" data-a="txpdf">PDF</button></div>',false);loadTx(S.txQ||'');}
++'<div class="card dl"><h3>Download</h3><div class="row">'
++'<button class="danger" data-a="txpdf">PDF</button>'
++'<button class="ok" data-a="txcsv">CSV</button>'
++'</div></div>';loadTx(S.txQ||'');}
 async function vCal(){if(!S.calY||!/^\d{4}-\d{2}-\d{2}$/.test(S.calDay||'')){
 const n=new Date();S.calY=n.getFullYear();S.calM=n.getMonth();S.calDay=today();}
 load();const grid=monthGrid(S.calY,S.calM),from=grid[0].date,to=grid[41].date;
@@ -2864,6 +2876,7 @@ S.homeTap=0;dcClear();S.refs=null;window.scrollTo(0,0);
 stampUpdated();toast('Updating…');vHome();}
 else{S.homeTap=v==='home'?now:0;
 if(MAIN_VIEWS.includes(v))S.addFrom=false;
+if(v==='tx')txResetDefault(S);/* every Search tab tap: default load */
 if(v==='add'){if(S.addHold){S.addHold=false;return;}
 addKind='chqOut';S.kindOpen=false;S.addScroll=true;if(S.view==='add'){shell();vAdd();return;}}
 go(v);}}
@@ -3411,7 +3424,7 @@ if(dy>90&&Math.abs(dx)<60&&window.scrollY<=0){
 dcClear();S.refs=null;stampUpdated();toast('Updating…');go(S.view,true);return;}
 if(Math.abs(dx)>80&&Math.abs(dy)<55){
 const tabs=TABS.map(x=>x[0]),i=tabs.indexOf(S.view);if(i<0)return;
-const n=i+(dx<0?1:-1);if(n>=0&&n<tabs.length)go(tabs[n]);}},{passive:true});
+const n=i+(dx<0?1:-1);if(n>=0&&n<tabs.length){if(tabs[n]==='tx')txResetDefault(S);go(tabs[n]);}}},{passive:true});
 function shrinkPhoto(file,cb){
 const img=new Image(),url=URL.createObjectURL(file);
 img.onload=()=>{URL.revokeObjectURL(url);

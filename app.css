@@ -398,3 +398,4 @@ html.dark .addlist .xopt.on{background:#12233f}
 #backbar .inlineask{flex:1;margin:0}
 @media(min-width:1024px){#backbar{margin-left:220px;max-width:none;padding:14px 30px 0}
 #backbar .crumb{display:inline}}
+.dl{border-color:var(--b)}.dl h3{margin-top:0}.dl button{padding:9px}
