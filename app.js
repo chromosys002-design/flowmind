@@ -1,5 +1,5 @@
 'use strict';
-const WEB_VER='2.0.28';const COPY='© '+new Date().getFullYear()+' ChromoSys';
+const WEB_VER='2.0.29';const COPY='© '+new Date().getFullYear()+' ChromoSys';
 function effVer(native){return verCmp(WEB_VER,native||'0')>0?WEB_VER:String(native||WEB_VER);}
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function verCmp(a,b){a=String(a||'0').split('.');b=String(b||'0').split('.');
@@ -797,15 +797,15 @@ function pollHash(v){const t=JSON.stringify(v||null);let h=5381;for(let i=0;i<t.
 const SETTINGS_INDEX=[
 ['needs','approve','approve approval waiting entries'],
 ['needs','saved','saved offline queue waiting failed send retry discard'],
-['money','banks','banks bank account primary balance'],
-['money','buffer','buffer safe keep amount'],
-['money','sales','sales daily average sales per day'],
-['money','recurring','recurring repeat every days rent'],
-['money','reminders','reminders push notification due soon days before cheque bill invoice phone allow'],
 ['business','details','details business name phone email address currency'],
 ['business','users','users people staff admin add lock remove'],
 ['business','plan','plan trial billing payment subscription pay'],
 ['business','owner','owner super businesses'],
+['money','banks','banks bank account primary balance'],
+['money','buffer','buffer safe keep amount'],
+['money','sales','sales daily average sales per day'],
+['money','recurring','recurring repeat every days rent'],
+['money','reminders','reminders push notification days before cheque bill invoice phone'],
 ['phone','dark','dark theme night mode'],
 ['phone','text','text big font size'],
 ['phone','pin','pin lock code'],
@@ -2620,9 +2620,16 @@ app.innerHTML='<div class="setpage"><h2>Settings</h2>'
 +'<input id="setfind" type="search" placeholder="Find setting" value="'
 +esc(S.setFind||'')+'" autocomplete="off" enterkeyhint="search" aria-label="Find setting">'
 +'<p class="mut" id="setnote" hidden>No setting found.</p>'
-+sec('Needs you',(adm&&approveN?row('approve','r\u2713','Approve',
-'Waiting for you',badge(approveN)+chev(''),'go:approvals'):'')
-+savedBody,'When something is waiting.')
++sec('Business',
+row('details','b🏢','Details','Name \u00b7 Phone \u00b7 Email \u00b7 Address',
+editBtn('details',cur()),'setedit:details')
++(S.setEdit==='details'?bizForm('details'):'')
++row('users','t👥','Users','Who can sign in',
+goBtn('users',usersN?usersN+' people':''),'go:users')
++row('plan','a\u2605','Plan','Payment plan',
+goBtn('billing',planTxt),'go:billing')
++(owner?row('owner','v👑','Owner','Owner only',
+goBtn('super',''),'go:super'):''))
 +sec('Money \u2014 every day',
 row('banks','b🏦','Banks','Accounts, balances',
 goBtn('banks',banks.length+(banks.length===1?' account':' accounts')),'go:banks')
@@ -2635,19 +2642,10 @@ editBtn('sales',short(sales)+' / day'),'setedit:sales')
 goBtn('recurring',''),'go:recurring')
 +row('reminders','a🔔','Reminders','Cheques \u00b7 Bills \u00b7 Invoices',
 editBtn('reminders',remDays+' days before'),'setedit:reminders')
-+(S.setEdit==='reminders'?remForm:'')
-+row('duesoon','a👀','Due soon','See what is coming',
-goBtn('reminders',''),'go:reminders'))
-+sec('Business',
-row('details','b🏢','Details','Name \u00b7 Phone \u00b7 Email \u00b7 Address',
-editBtn('details',cur()),'setedit:details')
-+(S.setEdit==='details'?bizForm('details'):'')
-+row('users','t👥','Users','Who can sign in',
-goBtn('users',usersN?usersN+' people':''),'go:users')
-+row('plan','a\u2605','Plan','Payment plan',
-goBtn('billing',planTxt),'go:billing')
-+(owner?row('owner','v👑','Owner','Owner only',
-goBtn('super',''),'go:super'):''))
++(S.setEdit==='reminders'?remForm:''))
++sec('Needs you',(adm&&approveN?row('approve','r\u2713','Approve',
+'Waiting for you',badge(approveN)+chev(''),'go:approvals'):'')
++savedBody,'When something is waiting.')
 +sec('This phone',
 row('dark','x🌙','Dark','At night',
 swBtn('pref','cp_dark',dark,'Dark mode'),'pref:cp_dark')
