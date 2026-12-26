@@ -1,5 +1,5 @@
 'use strict';
-const WEB_VER='2.0.31';const COPY='© '+new Date().getFullYear()+' ChromoSys';
+const WEB_VER='2.0.34';const COPY='© '+new Date().getFullYear()+' ChromoSys';
 function effVer(native){return verCmp(WEB_VER,native||'0')>0?WEB_VER:String(native||WEB_VER);}
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function verCmp(a,b){a=String(a||'0').split('.');b=String(b||'0').split('.');
@@ -140,7 +140,7 @@ flex.forEach((c,i)=>{c.w=i===flex.length-1?rest-Math.floor(rest/flex.length)*(fl
 else if(fixed!==CW&&fixed>0){out.forEach(c=>{c.w=Math.floor(c.w*CW/fixed);});
 out[out.length-1].w+=CW-out.reduce((a,c)=>a+c.w,0);}
 return out;}
-function pdfReport(o){o=o||{};const M={'\u2014':'-','\u2013':'-','\u2212':'-','\u2018':"'",'\u2019':"'",'\u201c':'"','\u201d':'"','\u2026':'...','\u00d7':'x','\u2713':'OK','\u20a8':'Rs'};
+function pdfReport(o){o=o||{};const M={'\u00b7':'-','\u2014':'-','\u2013':'-','\u2212':'-','\u2018':"'",'\u2019':"'",'\u201c':'"','\u201d':'"','\u2026':'...','\u00d7':'x','\u2713':'OK','\u20a8':'Rs'};
 const clean=t=>String(t==null?'':t).replace(/[^\x20-\x7E\u00a9\u2022]/g,c=>M[c]||'?');
 const escPdf=t=>String(t==null?'':t).replace(/\u00a9/g,'\x01').replace(/\u2022/g,'\x02')
 .replace(/[^\x20-\x7E\x01\x02]/g,c=>M[c]||'?')
@@ -200,7 +200,7 @@ if(!pg.rows.length)c+=txt(L,y-4,9,false,'No entries.');}
 else pg.lines.forEach(l=>{c+=txt(L,y,9.5,false,l);y-=14;});
 if(pg.totals){y-=12;(o.totals||[]).forEach(t=>{c+=txt(L,y,t.bold?11:9.5,!!t.bold,t.text);y-=t.bold?17:14;});
 if(o.note){y-=4;c+=txt(L,y,8.5,false,o.note);}}
-c+=txt(L,36,8.5,false,'FlowMind by ChromoSys \u00b7 \u00a9 '+(o.year||new Date().getFullYear())+' ChromoSys. All rights reserved.');
+c+=txt(L,36,8.5,false,'FlowMind by ChromoSys \u00a9 '+(o.year||new Date().getFullYear())+' ChromoSys. All rights reserved.');
 const pgTxt='Page '+(pi+1)+' of '+pages.length;
 c+=txt(R-pgTxt.length*8.5*0.52,36,8.5,false,pgTxt);return c;});
 let objs=['','','',''],off=[];
@@ -404,6 +404,25 @@ const n=Math.round((Date.parse(d+'T00:00:00Z')-Date.parse(todayStr+'T00:00:00Z')
 if(!isFinite(n))return'';
 return n===0?'Due today':n===1?'Due tomorrow':n>1?'Due in '+n+' days'
 :n===-1?'Overdue 1 day':'Overdue '+(-n)+' days';}
+// Today = red like overdue (strongest); 1-3 days = amber warning.
+function cardSoon(r,todayStr){const kind=String((r&&r.kind)||'').toLowerCase(),
+st=String((r&&r.status)||'').toUpperCase(),
+ap=String((r&&r.approvalStatus)||'').toUpperCase(),
+due=String((r&&(r.dueDate||r.date))||'').slice(0,10);
+if(ap==='PENDING'||ap==='REJECTED')return false;
+if(!['invoice','bill','cheque'].includes(kind))return false;
+const open=st==='UNPAID'||st==='PARTIAL'||st==='PARTIALLY_PAID'||(kind==='cheque'&&st==='PENDING')||!st;
+if(!open||!todayStr||!due)return false;
+const n=Math.round((Date.parse(due+'T00:00:00Z')-Date.parse(todayStr+'T00:00:00Z'))/864e5);
+return isFinite(n)&&n>=1&&n<=3;}
+function cardToday(r,todayStr){const kind=String((r&&r.kind)||'').toLowerCase(),
+st=String((r&&r.status)||'').toUpperCase(),
+ap=String((r&&r.approvalStatus)||'').toUpperCase(),
+due=String((r&&(r.dueDate||r.date))||'').slice(0,10);
+if(ap==='PENDING'||ap==='REJECTED')return false;
+if(!['invoice','bill','cheque'].includes(kind))return false;
+const open=st==='UNPAID'||st==='PARTIAL'||st==='PARTIALLY_PAID'||(kind==='cheque'&&st==='PENDING')||!st;
+return open&&!!todayStr&&due===todayStr;}
 function cardDirLabel(r){const kind=String((r&&r.kind)||'').toLowerCase(),
 type=String((r&&r.type)||'').toUpperCase(),dir=txDirection(r);
 if(kind==='cheque')return dir==='OUT'?'Outgoing':'Incoming';
@@ -830,7 +849,7 @@ else if(e[1].startsWith(q)||words.some(w=>w.startsWith(q)))sc=60;
 else if(e[2].includes(q))sc=40;
 if(sc>score){score=sc;best={group:e[0],row:e[1]};}}
 return best;}
-if(typeof module!=='undefined'&&module.exports)module.exports={realDate,amtParse,csvNorm,isSettled,recurOcc,txMatchQ,backupCounts,verOk,pinOk,cents,dedupeDocs,snapTrim,snapValid,SNAP_CAP,fmtMoney,esc,csvParse,csvMake,shortCode,monthGrid,txDirection,txLabel,normApprovals,dashKpis,forecastOverdue,pdfMake,pdfReport,pdfTotals,pdfDate,pdfShort,bankShort,pdfFitCols,waUrl,calcExpr,nextChequeNo,statusWord,kindWord,fieldWord,reminderDays,reminderTypes,reminderPick,reminderNotes,bestBank,verCmp,WEB_VER,effVer,safePlan,bankBufferTotal,bankDeleteMsg,bankIsPrimary,TX_IN,TX_SORT,TX_STATUS,TX_DEFAULT,txResetDefault,txInMatch,txStatusMatch,cardStatus,statusPill,statusLabel,safeChequeAmt,sortTx,exportMeta,fileSlug,exportName,dashStory,decideHelpers,agingBuckets,topShare,dashHealth,scenarioNet,collectLateLow,applyDailySales,historyStats,dashOrder,dashLayout,periodWindow,TOP_DAYS,normTopDay,calDayEvents,calClean,calNet,calNetShort,recurringNextDates,payWait,whatIf,queueMine,queueKeepAfterLogout,queueLabel,queueFull,QUEUE_MAX,DEAD_MAX,QUEUE_BYTES,pollShouldRun,pollHash,duePhrase,cardDirLabel,settingsMatch,SETTINGS_INDEX};
+if(typeof module!=='undefined'&&module.exports)module.exports={realDate,amtParse,csvNorm,isSettled,recurOcc,txMatchQ,backupCounts,verOk,pinOk,cents,dedupeDocs,snapTrim,snapValid,SNAP_CAP,fmtMoney,esc,csvParse,csvMake,shortCode,monthGrid,txDirection,txLabel,normApprovals,dashKpis,forecastOverdue,pdfMake,pdfReport,pdfTotals,pdfDate,pdfShort,bankShort,pdfFitCols,waUrl,calcExpr,nextChequeNo,statusWord,kindWord,fieldWord,reminderDays,reminderTypes,reminderPick,reminderNotes,bestBank,verCmp,WEB_VER,effVer,safePlan,bankBufferTotal,bankDeleteMsg,bankIsPrimary,TX_IN,TX_SORT,TX_STATUS,TX_DEFAULT,txResetDefault,txInMatch,txStatusMatch,cardStatus,cardSoon,cardToday,statusPill,statusLabel,safeChequeAmt,sortTx,exportMeta,fileSlug,exportName,dashStory,decideHelpers,agingBuckets,topShare,dashHealth,scenarioNet,collectLateLow,applyDailySales,historyStats,dashOrder,dashLayout,periodWindow,TOP_DAYS,normTopDay,calDayEvents,calClean,calNet,calNetShort,recurringNextDates,payWait,whatIf,queueMine,queueKeepAfterLogout,queueLabel,queueFull,QUEUE_MAX,DEAD_MAX,QUEUE_BYTES,pollShouldRun,pollHash,duePhrase,cardDirLabel,settingsMatch,SETTINGS_INDEX};
 if(typeof document!=='undefined'){(function(){
 const AUTH='https://ep-red-bonus-bi1lvl6z.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth';
 const DATA='https://ep-red-bonus-bi1lvl6z.apirest.c-5.ap-southeast-1.aws.neon.tech/neondb/rest/v1';
@@ -1896,9 +1915,10 @@ const hero='<section class="ophero '+heroCls+'">'
 +' · cheques + overdue inside IN/OUT, not added again'
 +((Number(ov.receivables)||Number(ov.payables))?' · overdue collect '+short(ov.receivables)+' · pay '+short(ov.payables):'')
 +'</p></section>';
+const BOX_ICON={donext:'☑',safecard:'✓',timeline:'▦',danger:'⛔',overdue:'!',graph:'↗',banks:'▤',helpers:'✦',safe:'◷',history:'↺',health:'✚',risk:'⚠',trend:'↗',close:'⚑'};
 const secHead=id=>{const t=titles[id]||id,i=t.indexOf(' · ');
 return '<div class="op-hrow"><button type="button" class="op-h" data-a="dashbox" data-v="'+id
-+'" aria-expanded="'+(!S.boxClosed[id])+'"><b>'+esc(i<0?t:t.slice(0,i))+'</b>'
++'" aria-expanded="'+(!S.boxClosed[id])+'"><span class="opic" aria-hidden="true">'+(BOX_ICON[id]||'•')+'</span><b>'+esc(i<0?t:t.slice(0,i))+'</b>'
 +'<span>'+esc(i<0?'':t.slice(i+3))+'</span><i>›</i></button>'+shrBtn(id)+'</div>';};
 app.innerHTML=hero
 +(readOnly()?'<p class="err" role="alert">Plan ended or locked. Looking only, no adding. <button class="ghost" data-a="go" data-v="billing">Billing</button></p>':'')
@@ -1915,10 +1935,9 @@ app.innerHTML=hero
 .map(x=>'<button class="chip'+(String(S.period)===String(x[1])?' on':'')+'" data-a="period" data-v="'+x[1]+'">'+x[0]+'</button>').join('')
 +'</div><div id="dashsecs" class="'+(longMode?'pclong':'pcshort')+'">'
 +renderOrder.filter(id=>id!=='verdict'&&id!=='story').map(id=>'<section class="opsec'
-+(id==='safecard'||id==='risk'?' tint':'')
 +(S.boxClosed[id]?' closed':'')+'" data-box="'+id+'">'
 +secHead(id)+'<div class="op-b">'+boxes[id]+'</div></section>').join('')
-+'<section class="opsec pchrt" data-box="hrt"><div class="op-hrow"><button type="button" class="op-h" data-a="dashbox" data-v="hrt" aria-expanded="true"><b>Health · Risk · Trend</b><span>'+esc(perLabel)+'</span><i>›</i></button>'+shrBtn('hrt')+'</div><div class="op-b">'
++'<section class="opsec pchrt" data-box="hrt"><div class="op-hrow"><button type="button" class="op-h" data-a="dashbox" data-v="hrt" aria-expanded="true"><span class="opic" aria-hidden="true">✚</span><b>Health · Risk · Trend</b><span>'+esc(perLabel)+'</span><i>›</i></button>'+shrBtn('hrt')+'</div><div class="op-b">'
 +hrow('Runway','Bank cover',health.runwayDays==null?'30+ days':health.runwayDays+' days',health.runwayDays!=null&&health.runwayDays<30?'warn':'')
 +hrow('Collect speed','Customers pay',health.collectSpeed==null?'—':health.collectSpeed+' days',health.collectSpeed>45?'warn':'')
 +hrow('Bounce test',rc.help.bounceChq?'Big cheque in bounces':'No cheque in waiting',rc.help.bounceChq?(rc.help.bounceLow<0?'Danger':'Still safe'):'Safe',rc.help.bounceLow<0?'bad':'good')
@@ -2011,22 +2030,23 @@ function cardMeta(r){const kind=String(r.kind||'').toLowerCase();
 const due=String(r.dueDate||'').slice(0,10),date=String(r.date||r.issueDate||due).slice(0,10);
 const parts=[];
 if(['invoice','bill','cheque'].includes(kind)&&due){
-const ph=isSettled(r)?'':duePhrase(due,today());if(ph)parts.push(ph);
-parts.push(pdfDate(due));}
-else if(date)parts.push(pdfDate(date));
+const ph=isSettled(r)?'':duePhrase(due,today());if(ph)parts.push(ph.startsWith('Overdue')||cardToday(r,today())?'<b class="overmeta">'+esc(ph)+'</b>':cardSoon(r,today())?'<b class="soonmeta">'+esc(ph)+'</b>':esc(ph));
+parts.push(esc(pdfDate(due)));}
+else if(date)parts.push(esc(pdfDate(date)));
 const no=kind==='cheque'?chequeNoOf(r)
 :kind==='invoice'?(r.invoiceNo||String(r.label||r.title||'').replace(/^Invoice\s+/i,''))
 :kind==='bill'?(r.billNo||String(r.label||r.title||'').replace(/^Bill\s+/i,'')):'';
-if(no&&no!=='-'&&no!==cardName(r))parts.push('#'+no);
-const bank=bankAcctOf(r);if(bank&&bank!=='-')parts.push(bank);
-if(r.detail)parts.push(r.detail);
-if(r.createdBy)parts.push('added by '+r.createdBy);
+if(no&&no!=='-'&&no!==cardName(r))parts.push(esc('#'+no));
+const bank=bankAcctOf(r);if(bank&&bank!=='-')parts.push(esc(bank));
+if(r.detail)parts.push(esc(r.detail));
+if(r.createdBy)parts.push(esc('added by '+r.createdBy));
 return parts.filter(Boolean).join(' · ');}
 function txCard(r,extra,foot){const dir=txDirection(r);
 const amt=r.amount!=null?r.amount:(r.balanceDue!=null?r.balanceDue:r.totalAmount);
-return '<div class="entry txcard'+(isSettled(r)?' dim':'')+'">'
+const tdy=new Date().toLocaleDateString('en-CA'),cs=cardStatus(r,tdy);
+return '<div class="entry txcard'+(isSettled(r)?' dim':'')+(cs&&cs.cls==='over'||cardToday(r,tdy)?' overdue':cardSoon(r,tdy)?' soon':'')+'">'
 +'<div class="card-h"><div class="card-main"><b class="card-name">'
-+esc(cardName(r))+'</b><small class="card-meta">'+esc(cardMeta(r))+'</small>'
++esc(cardName(r))+'</b><small class="card-meta">'+cardMeta(r)+'</small>'
 +'<div class="card-pills"><span class="pill '+(dir==='OUT'?'out':'in')+'">'
 +esc(cardDirLabel(r))+'</span>'+statusPill(r)+(extra||'')+'</div></div>'
 +'<b class="card-amt '+(dir==='OUT'?'bad':dir==='IN'?'good':'')+'">'

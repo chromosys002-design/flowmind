@@ -26,11 +26,11 @@ form button{width:100%;margin-top:7px}
 .pill{display:inline-block;font-size:11px;font-weight:700;border-radius:99px;padding:2px 7px;background:#e8f0fe;color:var(--bd);margin:1px}
 .pill.out{background:#fce8e6;color:var(--bad)}.pill.warn{background:var(--warnbg);color:var(--warn)}
 .pill.st-wait,.pill.st-pend{background:#fef3c7;color:#8a5a00}.pill.st-appr{background:#ffedd5;color:#9a3412}
-.pill.st-over{background:#fce8e6;color:#b3261e}.pill.st-part{background:#ede9fe;color:#5b21b6}
+.pill.st-over{background:#d92d20;color:#fff}.pill.st-part{background:#ede9fe;color:#5b21b6}
 .pill.st-paid{background:#dcfce7;color:#137333}.pill.st-cleared{background:#ccfbf1;color:#0f766e}
 .pill.st-bounced{background:#b3261e;color:#fff}.pill.st-cancelled{background:#e5e7eb;color:#4b5563}
 html.dark .pill.st-wait,html.dark .pill.st-pend{background:#3a2f10;color:#fcd34d}html.dark .pill.st-appr{background:#431407;color:#fdba74}
-html.dark .pill.st-over{background:#3d1714;color:#fca5a5}html.dark .pill.st-part{background:#2e1065;color:#c4b5fd}
+html.dark .pill.st-over{background:#d92d20;color:#fff}html.dark .pill.st-part{background:#2e1065;color:#c4b5fd}
 html.dark .pill.st-paid{background:#12351f;color:#86efac}html.dark .pill.st-cleared{background:#042f2e;color:#5eead4}
 html.dark .pill.st-cancelled{background:#1f2937;color:#9ca3af}
 .chip{background:#e8f0fe;color:var(--bd);padding:6px 10px;border-radius:99px}.chip.on{background:var(--b);color:#fff}
@@ -191,6 +191,19 @@ html.big h2{font-size:21px}html.big h3{font-size:18px}html.big .pill{font-size:1
 html.big .xgrid,html.big .txchips,html.big .txchips.wide{grid-template-columns:repeat(2,minmax(0,1fr))}
 html.big #nav button{font-size:14px}
 .txcard{border:1px solid #b9cdf2;border-radius:14px;padding:9px 10px;margin:0 0 7px;background:var(--card)}
+/* Overdue A (owner): pale red fill, strong red border, solid pill. */
+.txcard.overdue{background:#fff1f0;border:1.5px solid #d92d20;box-shadow:0 2px 10px #d92d201f}
+.txcard.overdue .overmeta{color:#b3261e}
+.txcard.overdue .pill.st-pend,.txcard.overdue .pill.st-wait,.txcard.overdue .pill.st-part{background:#d92d20;color:#fff}
+html.dark .txcard.overdue{background:#3d1714;border-color:#d92d20}
+html.dark .txcard.overdue .overmeta{color:#fca5a5}
+/* Due in 1-3 days: amber warning, weaker than overdue/today red. */
+.txcard.soon{background:#fffaeb;border:1.5px solid #f79009;box-shadow:0 2px 10px #f790091f}
+.txcard.soon .soonmeta{color:#b54708}
+.txcard.soon .pill.st-pend,.txcard.soon .pill.st-wait,.txcard.soon .pill.st-part{background:#dc6803;color:#fff}
+html.dark .txcard.soon{background:#3a2a10;border-color:#f79009}
+html.dark .txcard.soon .soonmeta{color:#fdb022}
+html.dark .txcard.soon .pill.st-pend,html.dark .txcard.soon .pill.st-wait,html.dark .txcard.soon .pill.st-part{background:#dc6803;color:#fff}
 .card .txcard{box-shadow:none}
 .card-h{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
 .card-main{flex:1;min-width:0}
@@ -282,20 +295,32 @@ html.dark .setrow .badge{font-size:12px;min-width:22px;padding:2px 6px;margin:0}
 .jumprow.opdays{margin:0 -10px;padding:0 6px;background:var(--card);border-bottom:1px solid var(--line);gap:0}
 .opdays .chip{background:none;box-shadow:none;border-radius:0;color:var(--mut);padding:9px 0 7px;font-size:12.5px;border-bottom:3px solid transparent}
 .opdays .chip.on{background:none;color:var(--b);font-weight:800;border-bottom-color:var(--b)}
-#dashsecs{margin:0 -10px -9px;padding:0 16px 14px;background:var(--card)}
-.opsec{border-bottom:1px solid #e6edf7;padding:11px 0 12px}
-html.dark .opsec{border-color:var(--line)}
-.opsec.tint:not(.closed){background:#f2f7fe;margin:0 -16px;padding-left:16px;padding-right:16px}
-html.dark .opsec.tint:not(.closed){background:#12233f}
+/* Dashboard A colour card (owner): pale page, each section its
+   own white card, colour left edge + icon + title per section. */
+#dashsecs{margin:0 -10px -9px;padding:10px 10px 4px;background:transparent}
+.opsec{--ac:#0b57c4;--acd:#8ab4f8;background:var(--card);border:1px solid #cfdef2;border-left:5px solid var(--ac);border-radius:14px;box-shadow:0 2px 6px rgba(18,52,110,.10);padding:11px 12px 12px;margin:0 0 10px}
+html.dark .opsec{border-color:var(--line);border-left-color:var(--ac)}
+.opsec[data-box=donext]{--ac:#0b57c4;--acd:#8ab4f8}
+.opsec[data-box=safecard]{--ac:#12805c;--acd:#4ade80}
+.opsec[data-box=timeline]{--ac:#00796b;--acd:#2dd4bf}
+.opsec[data-box=danger]{--ac:#c5221f;--acd:#f87171}
+.opsec[data-box=overdue]{--ac:#d92d20;--acd:#fca5a5}
+.opsec[data-box=graph]{--ac:#3949ab;--acd:#a5b4fc}
+.opsec[data-box=banks]{--ac:#00695c;--acd:#5eead4}
+.opsec[data-box=helpers]{--ac:#6a1b9a;--acd:#d8b4fe}
+.opsec[data-box=safe]{--ac:#2e7d32;--acd:#86efac}
+.opsec[data-box=history]{--ac:#546e7a;--acd:#b0bec5}
+.opsec[data-box=health]{--ac:#00838f;--acd:#67e8f9}
+.opsec[data-box=risk]{--ac:#e8710a;--acd:#fdba74}
+.opsec[data-box=trend]{--ac:#7b1fa2;--acd:#e9d5ff}
+.opsec[data-box=close]{--ac:#455a64;--acd:#cfd8dc}
+.opsec[data-box=hrt]{--ac:#455a64;--acd:#cfd8dc}
 .op-hrow{display:flex;align-items:center;gap:6px}.shr{flex:0 0 auto;width:30px;height:30px;border-radius:50%;background:#e8f0fe;color:var(--b);display:grid;place-items:center;padding:0;box-shadow:none}html.dark .shr{background:#1d3557}.shr.onhero{background:#ffffff26;color:#fff;border:1px solid #ffffff55;margin-left:auto}.op-h{flex:1;min-width:0;display:flex;align-items:center;gap:8px;background:none;color:var(--ink);text-align:left;padding:0;box-shadow:none}
-.op-h b{font-size:12.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--bd)}
-html.dark .op-h b{color:#8ab4f8}
+.op-h b{font-size:13px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--ac,var(--bd));white-space:nowrap}
+html.dark .op-h b{color:var(--acd,#8ab4f8)}
+.op-h .opic{flex:0 0 auto;width:28px;height:28px;margin-left:0;border-radius:8px;display:grid;place-items:center;font-size:15px;color:#fff;background:var(--ac,#0b57c4);overflow:visible}
 .op-h span{margin-left:auto;font-size:12.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .op-h i{font-style:normal;color:var(--mut);font-size:17px;line-height:1;transform:rotate(90deg)}
-.opsec.closed{padding:0}
-.opsec.closed .op-h{padding:13px 0}
-.opsec.closed .op-h b{font-size:15.5px;font-weight:700;letter-spacing:0;text-transform:none;color:var(--ink)}
-.opsec.closed .op-h span{font-size:13.5px}
 .opsec.closed .op-h i{transform:none}
 .op-b{padding-top:8px}
 .opsec .hrow,.opsec .nextrow,.opsec .tlrow{padding:8px 0;border-color:#edf2fa}
@@ -352,32 +377,29 @@ main{max-width:none;padding:0 30px 40px}
 .ophstrip{grid-column:2;grid-row:2;margin-top:14px}
 .ophstrip span{padding:9px 10px 2px}.ophstrip b{font-size:19px}
 .ophero .ophnote{grid-column:2;grid-row:3;text-align:right;margin-top:7px}
-#dashsecs{margin:8px 0 0;padding:6px 2px 14px;background:transparent;display:grid;grid-template-columns:repeat(12,1fr);gap:0 30px}
-.opsec{border-bottom:1px solid #e6edf7;padding:14px 0 16px;min-width:0}
-.opsec.tint:not(.closed){background:none;margin:0;padding-left:0;padding-right:0}
+#dashsecs{margin:8px 0 0;padding:6px 2px 14px;background:transparent;display:grid;grid-template-columns:repeat(12,1fr);gap:12px}
+.opsec{padding:12px 14px;margin:0;min-width:0}
 .opsec .carddays{display:none}
 .op-h i{display:none}.op-h span{font-size:12px}
-.opsec.closed .op-h{padding:11px 0}
-.opsec.closed .op-h b{font-size:13.5px;font-weight:600;color:var(--mut)}
-.opsec.closed .op-h span{font-size:12px}
+.op-h .opic{width:24px;height:24px;font-size:13px}
 .pcshort .opsec[data-box=donext]{grid-column:1/5;grid-row:1}
-.pcshort .opsec[data-box=safecard]{grid-column:5/9;grid-row:1;border-left:1px solid #e6edf7;padding-left:26px}
-.pcshort .opsec[data-box=danger]{grid-column:9/13;grid-row:1;border-left:1px solid #e6edf7;padding-left:26px}
+.pcshort .opsec[data-box=safecard]{grid-column:5/9;grid-row:1}
+.pcshort .opsec[data-box=danger]{grid-column:9/13;grid-row:1}
 .pcshort .opsec[data-box=graph]{grid-column:1/9;grid-row:2}
-.pcshort .pchrt{display:block;grid-column:9/13;grid-row:2;border-left:1px solid #e6edf7;padding-left:26px}
+.pcshort .pchrt{display:block;grid-column:9/13;grid-row:2}
 .pclong .opsec[data-box=health]{grid-column:1/5;grid-row:1}
-.pclong .opsec[data-box=risk]{grid-column:5/9;grid-row:1;border-left:1px solid #e6edf7;padding-left:26px}
-.pclong .opsec[data-box=trend]{grid-column:9/13;grid-row:1;border-left:1px solid #e6edf7;padding-left:26px}
+.pclong .opsec[data-box=risk]{grid-column:5/9;grid-row:1}
+.pclong .opsec[data-box=trend]{grid-column:9/13;grid-row:1}
 .pclong .pchrt{display:none}
-#dashsecs .opsec:not([data-box=donext]):not([data-box=safecard]):not([data-box=danger]):not([data-box=graph]):not([data-box=health]):not([data-box=risk]):not([data-box=trend]):not(.pchrt){grid-column:span 2}
+#dashsecs .opsec:not([data-box=donext]):not([data-box=safecard]):not([data-box=danger]):not([data-box=graph]):not([data-box=health]):not([data-box=risk]):not([data-box=trend]):not(.pchrt){grid-column:span 3}
 #dashsecs .opsec:not(.closed):not([data-box=donext]):not([data-box=safecard]):not([data-box=danger]):not([data-box=graph]):not([data-box=health]):not([data-box=risk]):not([data-box=trend]):not(.pchrt){grid-column:1/-1}
-.pcshort .opsec[data-box=health],.pcshort .opsec[data-box=risk],.pcshort .opsec[data-box=trend]{grid-column:span 2}
-.pclong .opsec[data-box=donext],.pclong .opsec[data-box=safecard],.pclong .opsec[data-box=danger],.pclong .opsec[data-box=graph]{grid-column:span 2}
+.pcshort .opsec[data-box=health],.pcshort .opsec[data-box=risk],.pcshort .opsec[data-box=trend]{grid-column:span 3}
+.pclong .opsec[data-box=donext],.pclong .opsec[data-box=safecard],.pclong .opsec[data-box=danger],.pclong .opsec[data-box=graph]{grid-column:span 3}
 .pclong .opsec[data-box=donext]:not(.closed),.pclong .opsec[data-box=safecard]:not(.closed),.pclong .opsec[data-box=danger]:not(.closed),.pclong .opsec[data-box=graph]:not(.closed),
 .pcshort .opsec[data-box=health]:not(.closed),.pcshort .opsec[data-box=risk]:not(.closed),.pcshort .opsec[data-box=trend]:not(.closed){grid-column:1/-1}
 .opsec[data-box=danger] .op-h b{font-size:0}.opsec[data-box=danger] .op-h b::before{content:'DANGER WATCH';font-size:12.5px}
 .opsec[data-box=graph] .op-h b{font-size:0}.opsec[data-box=graph] .op-h b::before{content:'MONEY BY DATE';font-size:12.5px}
-.opsec[data-box=graph] .op-h span{font-size:0}.opsec[data-box=graph] .op-h span::after{content:'balance after each date';font-size:12px}
+.opsec[data-box=graph] .op-h span:not(.opic){font-size:0}.opsec[data-box=graph] .op-h span:not(.opic)::after{content:'balance after each date';font-size:12px}
 .pcdanger{display:block}.phonly{display:none}
 .safebig{flex-direction:column;align-items:flex-start;gap:0}
 .safebig span{order:-1;font-size:11px;font-weight:700;letter-spacing:.1em;color:var(--mut);text-transform:uppercase}
