@@ -1,5 +1,5 @@
 'use strict';
-const WEB_VER='2.0.34';const COPY='© '+new Date().getFullYear()+' ChromoSys';
+const WEB_VER='2.0.35';const COPY='© '+new Date().getFullYear()+' ChromoSys';
 function effVer(native){return verCmp(WEB_VER,native||'0')>0?WEB_VER:String(native||WEB_VER);}
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function verCmp(a,b){a=String(a||'0').split('.');b=String(b||'0').split('.');
@@ -487,15 +487,17 @@ const net=Math.round((inflow-outflow)*100)/100;
 const netPos=Math.round((bank+net)*100)/100;
 const end=netPos;
 let cum=0;rows.forEach((x,i)=>{cum=Math.round((cum+x.inflow-x.outflow)*100)/100;
-x.cum=cum;x.idx=i;x.net=x.inflow-x.outflow;});
-let low=rows.length?rows[0]:{date:'',bal:bank,cum:0,inflow:0,outflow:0,idx:0};
+x.cum=cum;x.idx=i;x.net=x.inflow-x.outflow;
+x.balanceAfter=Math.round((bank+cum)*100)/100;});
+let low=rows.length?rows[0]:{date:'',bal:bank,cum:0,inflow:0,outflow:0,idx:0,balanceAfter:bank};
 rows.forEach(x=>{if(x.cum<low.cum)low=x;});
 let balLow=rows.length?rows[0]:low;rows.forEach(x=>{if(x.bal<balLow.bal)balLow=x;});
-const verdict=!rows.length?'SAFE':low.cum<0?'DANGER':low.cum<buffer?'LOW':'SAFE';
-return{bank,netPos,inflow,outflow,net,end,low,balLow,verdict,buffer,days:rows.length,
-short:Math.max(0,-low.cum),
+const lowestBalance=low.balanceAfter;
+const verdict=lowestBalance<0?'DANGER':lowestBalance<buffer?'LOW':'SAFE';
+return{bank,netPos,inflow,outflow,net,end,low,balLow,lowestBalance,verdict,buffer,days:rows.length,
+short:Math.max(0,-lowestBalance),
 timeline:rows.filter(x=>x.inflow||x.outflow)
-.map(x=>Object.assign({},x,{lowest:x===low,balanceAfter:x.cum}))};}
+.map(x=>Object.assign({},x,{lowest:x===low}))};}
 const TOP_DAYS=[['Today',1],['2d',2],['3d',3],['7d',7],['14d',14],['30d',30],['45d',45],['60d',60],['90d',90],['All','all']];
 function normTopDay(v){if(v==='all')return'all';const n=Number(v);if(TOP_DAYS.some(x=>x[1]===n))return n;return n>90?'all':45;}
 function periodWindow(sel,todayStr,range){
@@ -581,6 +583,17 @@ if(daily&&todayStr&&d>=todayStr){byDay[d].sales=daily;sales[d]=daily;
 byDay[d].inn=cents(byDay[d].inn+daily);}
 byDay[d].net=cents(byDay[d].inn-byDay[d].out);});
 return{byDay,counted,sales};}
+function calBalances(events,cn,bank,todayStr,dates){
+let bal=cents(bank);
+(events||[]).forEach(e=>{const d=String((e&&(e.dueDate||e.date))||'').slice(0,10);
+if(!d||d>=todayStr||isSettled(e)
+||String(e.approvalStatus||'').toUpperCase()==='PENDING')return;
+const a=(cn&&cn.counted&&cn.counted[e.id])||0;
+bal=cents(bal+(txDirection(e)==='OUT'?-a:a));});
+const out={},seen={};
+(dates||[]).map(d=>String(d).slice(0,10)).filter(d=>d>=todayStr&&!seen[d]&&(seen[d]=1))
+.sort().forEach(d=>{bal=cents(bal+(((cn&&cn.byDay&&cn.byDay[d])||{}).net||0));out[d]=bal;});
+return out;}
 function recurringNextDates(start,intervalDays,ending,count){
 const n=Math.max(1,Math.min(3650,Math.round(Number(intervalDays)||30)));
 const out=[];let d=String(start||'').slice(0,10);
@@ -589,16 +602,16 @@ if(ending&&d>String(ending).slice(0,10))break;
 out.push(d);
 d=new Date(new Date(d+'T00:00:00Z').getTime()+n*864e5).toISOString().slice(0,10);}
 return out;}
-function payWait(series,amount,buffer){
+function payWait(series,amount,buffer,bank){bank=cents(bank);
 buffer=Math.max(0,Number(buffer)||0);
 const amt=Math.max(0,Number(amount)||0);let cum=0;
 const rows=(series||[]).map(x=>{cum=cents(cum+(Number(x.inflow)||0)-(Number(x.outflow)||0));
 return{date:String(x.date||'').slice(0,10),cum};});
 if(!amt)return{yes:true,date:rows.length?rows[0].date:null,amount:0};
-const low=rows.length?Math.min.apply(null,rows.map(x=>x.cum)):0;
+const low=rows.length?Math.min.apply(null,rows.map(x=>bank+x.cum)):bank;
 if(low-amt>=buffer)return{yes:true,date:rows[0].date,amount:amt};
 for(let i=0;i<rows.length;i++){
-let ok=true;for(let j=i;j<rows.length;j++)if(rows[j].cum-amt<buffer){ok=false;break;}
+let ok=true;for(let j=i;j<rows.length;j++)if(bank+rows[j].cum-amt<buffer){ok=false;break;}
 if(ok)return{yes:false,date:rows[i].date,amount:amt};}
 return{yes:false,date:null,amount:amt};}
 function whatIf(story,dailyNow,dailyNew,extraPay){
@@ -607,12 +620,13 @@ const delta=(Math.max(0,Number(dailyNew)||0)-Math.max(0,Number(dailyNow)||0))*da
 -Math.max(0,Number(extraPay)||0);
 return{net:Math.round((story.net+delta)*100)/100,
 end:Math.round((story.end+delta)*100)/100,delta:Math.round(delta*100)/100};}
-function safeChequeAmt(story){const low=(story&&story.low&&story.low.cum)||0;
+function safeChequeAmt(story){const low=story&&story.lowestBalance!=null?story.lowestBalance
+:cents(story&&story.bank)+((story&&story.low&&story.low.cum)||0);
 return Math.max(0,Math.round((low-Math.max(0,Number(story&&story.buffer)||0))*100)/100);}
 function decideHelpers(story,series,o){
 o=o||{};const buffer=Math.max(0,Number(story.buffer)||0);
 const safeCheque=safeChequeAmt(story);
-const credit=Math.max(0,Math.round((story.net-buffer)*100)/100);
+const credit=Math.max(0,Math.round((story.netPos-buffer)*100)/100);
 const pay=o.pay||null,collect=o.collect||null;
 const ovR=Math.max(0,Number(o.overdueRecv)||0),ovP=Math.max(0,Number(o.overduePay)||0);
 const overdueRisk=(ovP>0&&(story.verdict==='DANGER'||ovP>safeCheque))?'HIGH'
@@ -622,24 +636,24 @@ if(chq&&Number(chq.amount)>0){
 const amt=Number(chq.amount),from=String(chq.dueDate||'').slice(0,10);
 let cum=0;const rows=(series||[]).map(x=>{cum=cents(cum+(Number(x.inflow)||0)-(Number(x.outflow)||0));
 return{date:String(x.date||'').slice(0,10),cum};});
-bounceLow=rows.length?Math.min.apply(null,rows.map(x=>cents(x.cum-(x.date>=from?amt:0))))
-:story.low.cum-amt;
+bounceLow=rows.length?Math.min.apply(null,rows.map(x=>cents(story.bank+x.cum-(x.date>=from?amt:0))))
+:story.lowestBalance-amt;
 bounceLow=Math.round(bounceLow*100)/100;
 bounceRisk=bounceLow<0?'HIGH':bounceLow<buffer?'MEDIUM':'LOW';}
 let cum=0,runway=null;
 (series||[]).forEach((x,i)=>{cum=cents(cum+(Number(x.inflow)||0)-(Number(x.outflow)||0));
-if(runway==null&&cum<0)runway=i;});
+if(runway==null&&story.bank+cum<0)runway=i;});
 const daily=Math.max(0,Number(o.dailySales)||0);
 const lowIdx=(story.low&&story.low.idx!=null)?story.low.idx:0;
 const salesNeeded=Math.max(0,Math.round((daily
-+(buffer-story.low.cum)/(lowIdx+1))*100)/100);
++(buffer-story.lowestBalance)/(lowIdx+1))*100)/100);
 return{safeCheque,credit,purchaseCash:safeCheque,runway,salesNeeded,
 collectList:o.collectList||[],bigPayments:o.bigPayments||[],
 canPay:pay?{name:pay.contactName||'Supplier',amount:Number(pay.amount)||0,
 date:pay.date||null,yes:!!pay.date}:null,
 collectBefore:collect?{name:collect.contactName||collect.no||'Customer',
 amount:Number(collect.balanceDue!=null?collect.balanceDue:collect.amount)||0,
-date:story.low.date}:null,
+date:story.low.date,urgent:story.lowestBalance<buffer}:null,
 overdueRisk,overdueRecv:ovR,overduePay:ovP,
 bounceRisk,bounceLow,
 bounceChq:chq?{name:chq.contactName||'',amount:Number(chq.amount)||0,
@@ -667,13 +681,13 @@ receivables:cents(recv),payables:cents(pay)};}
 function scenarioNet(story,dailySales){const daily=Math.max(0,Number(dailySales)||0);
 return{salesMinus20:cents(story.netPos-daily*0.2*(story.days||0)),
 salesMinus20Period:cents(story.net-daily*0.2*(story.days||0))};}
-function collectLateLow(series,collect,lateDays){if(!collect)return null;
+function collectLateLow(series,collect,lateDays,bank){if(!collect)return null;bank=cents(bank);
 const amt=Math.max(0,Number(collect.balanceDue!=null?collect.balanceDue:collect.amount)||0);
 const due=String(collect.dueDate||'').slice(0,10);if(!amt||!due)return null;
 const until=new Date(new Date(due+'T00:00:00Z').getTime()+(lateDays||14)*864e5).toISOString().slice(0,10);
 let cum=0,low=null;(series||[]).forEach(x=>{const d=String(x.date||'').slice(0,10);
 cum=cents(cum+(Number(x.inflow)||0)-(Number(x.outflow)||0));
-const adj=cents(cum-(d>=due&&d<until?amt:0));if(low==null||adj<low)low=adj;});
+const adj=cents(bank+cum-(d>=due&&d<until?amt:0));if(low==null||adj<low)low=adj;});
 return low;}
 function applyDailySales(series,daily,maxDays){
 const d=Math.max(0,Number(daily)||0);
@@ -849,7 +863,7 @@ else if(e[1].startsWith(q)||words.some(w=>w.startsWith(q)))sc=60;
 else if(e[2].includes(q))sc=40;
 if(sc>score){score=sc;best={group:e[0],row:e[1]};}}
 return best;}
-if(typeof module!=='undefined'&&module.exports)module.exports={realDate,amtParse,csvNorm,isSettled,recurOcc,txMatchQ,backupCounts,verOk,pinOk,cents,dedupeDocs,snapTrim,snapValid,SNAP_CAP,fmtMoney,esc,csvParse,csvMake,shortCode,monthGrid,txDirection,txLabel,normApprovals,dashKpis,forecastOverdue,pdfMake,pdfReport,pdfTotals,pdfDate,pdfShort,bankShort,pdfFitCols,waUrl,calcExpr,nextChequeNo,statusWord,kindWord,fieldWord,reminderDays,reminderTypes,reminderPick,reminderNotes,bestBank,verCmp,WEB_VER,effVer,safePlan,bankBufferTotal,bankDeleteMsg,bankIsPrimary,TX_IN,TX_SORT,TX_STATUS,TX_DEFAULT,txResetDefault,txInMatch,txStatusMatch,cardStatus,cardSoon,cardToday,statusPill,statusLabel,safeChequeAmt,sortTx,exportMeta,fileSlug,exportName,dashStory,decideHelpers,agingBuckets,topShare,dashHealth,scenarioNet,collectLateLow,applyDailySales,historyStats,dashOrder,dashLayout,periodWindow,TOP_DAYS,normTopDay,calDayEvents,calClean,calNet,calNetShort,recurringNextDates,payWait,whatIf,queueMine,queueKeepAfterLogout,queueLabel,queueFull,QUEUE_MAX,DEAD_MAX,QUEUE_BYTES,pollShouldRun,pollHash,duePhrase,cardDirLabel,settingsMatch,SETTINGS_INDEX};
+if(typeof module!=='undefined'&&module.exports)module.exports={realDate,amtParse,csvNorm,isSettled,recurOcc,txMatchQ,backupCounts,verOk,pinOk,cents,dedupeDocs,snapTrim,snapValid,SNAP_CAP,fmtMoney,esc,csvParse,csvMake,shortCode,monthGrid,txDirection,txLabel,normApprovals,dashKpis,forecastOverdue,pdfMake,pdfReport,pdfTotals,pdfDate,pdfShort,bankShort,pdfFitCols,waUrl,calcExpr,nextChequeNo,statusWord,kindWord,fieldWord,reminderDays,reminderTypes,reminderPick,reminderNotes,bestBank,verCmp,WEB_VER,effVer,safePlan,bankBufferTotal,bankDeleteMsg,bankIsPrimary,TX_IN,TX_SORT,TX_STATUS,TX_DEFAULT,txResetDefault,txInMatch,txStatusMatch,cardStatus,cardSoon,cardToday,statusPill,statusLabel,safeChequeAmt,sortTx,exportMeta,fileSlug,exportName,dashStory,decideHelpers,agingBuckets,topShare,dashHealth,scenarioNet,collectLateLow,applyDailySales,historyStats,dashOrder,dashLayout,periodWindow,TOP_DAYS,normTopDay,calDayEvents,calClean,calNet,calBalances,calNetShort,recurringNextDates,payWait,whatIf,queueMine,queueKeepAfterLogout,queueLabel,queueFull,QUEUE_MAX,DEAD_MAX,QUEUE_BYTES,pollShouldRun,pollHash,duePhrase,cardDirLabel,settingsMatch,SETTINGS_INDEX};
 if(typeof document!=='undefined'){(function(){
 const AUTH='https://ep-red-bonus-bi1lvl6z.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth';
 const DATA='https://ep-red-bonus-bi1lvl6z.apirest.c-5.ap-southeast-1.aws.neon.tech/neondb/rest/v1';
@@ -1432,18 +1446,21 @@ async function doLogin(email,password){await authPost('/sign-in/email',{email:em
 S.jwt=null;await getToken();await ensureSession();}
 function chartHtml(series,story,help,dailySales,buffer){buffer=Math.max(0,Number(buffer!=null?buffer:(story&&story.buffer))||0);
 if(!series.length)return '<p class="mut">No graph data in this period.</p>';
+const bank=cents(story&&story.bank);
 let cum=0,salesCum=0;
-const rows=series.map((x,i)=>{cum+=(Number(x.inflow)||0)-(Number(x.outflow)||0);
-salesCum+=Number(x.sales!=null?x.sales:dailySales)||0;
-return{i,date:String(x.date||'').slice(0,10),
+const dayRows=series.map(x=>{cum=cents(cum+(Number(x.inflow)||0)-(Number(x.outflow)||0));
+salesCum=cents(salesCum+(Number(x.sales!=null?x.sales:dailySales)||0));
+return{date:String(x.date||'').slice(0,10),
 inflow:Number(x.inflow)||0,outflow:Number(x.outflow)||0,
-bal:cum,sales:salesCum};});
+cum,bal:cents(bank+cum),sales:salesCum};});
+const rows=[{date:'Bank now',inflow:0,outflow:0,cum:0,bal:bank,sales:0,start:true}]
+.concat(dayRows).map((r,i)=>Object.assign({},r,{i}));
 const vals=[0,buffer];rows.forEach(x=>vals.push(x.bal));if(dailySales)rows.forEach(x=>vals.push(x.sales));
 let lo=Math.min.apply(null,vals),hi=Math.max.apply(null,vals);if(hi===lo)hi=lo+1;
 const W=340,H=170,pad=8,x=i=>pad+i*(W-2*pad)/Math.max(1,rows.length-1),
 y=v=>H-pad-(v-lo)/(hi-lo)*(H-2*pad);
 const line=k=>rows.map(r=>x(r.i).toFixed(1)+','+y(r[k]).toFixed(1)).join(' ');
-const low=rows.reduce((a,r)=>r.bal<a.bal?r:a,rows[0]);
+const low=dayRows.length?rows.slice(1).reduce((a,r)=>r.bal<a.bal?r:a,rows[1]):rows[0];
 const step=Math.max(1,Math.ceil(rows.length/60));
 const pts=rows.filter((r,i)=>i%step===0||i===rows.length-1||r===low);
 let svg='<svg viewBox="0 0 '+W+' '+H+'" class="advgraph" role="img" aria-label="Advanced cash graph">'
@@ -1461,8 +1478,8 @@ let svg='<svg viewBox="0 0 '+W+' '+H+'" class="advgraph" role="img" aria-label="
 +Math.max(12,y(low.bal)-10).toFixed(1)+'" font-size="11" fill="#b3261e" font-weight="700">LOWEST '
 +esc(low.date.slice(5))+'</text></svg>';
 const sel=rows[S.graphPt]!=null?rows[S.graphPt]:low;
-const nb=Math.min(14,rows.length),per=Math.ceil(rows.length/nb),buckets=[];
-for(let i=0;i<rows.length;i+=per){const part=rows.slice(i,i+per);
+const nb=Math.min(14,dayRows.length),per=Math.ceil(dayRows.length/nb),buckets=[];
+for(let i=0;i<dayRows.length;i+=per){const part=dayRows.slice(i,i+per);
 buckets.push({in:part.reduce((a,r)=>a+r.inflow,0),out:part.reduce((a,r)=>a+r.outflow,0)});}
 const bmax=Math.max(1,...buckets.map(b=>Math.max(b.in,b.out)));
 const bars=buckets.map(b=>'<span class="hbars"><i class="hin" style="height:'
@@ -1473,17 +1490,18 @@ const note=story&&help?((story.verdict==='SAFE'
 :'Collect before '+esc(story.low.date)+' · safe cheque today '+money(help.safeCheque)
 +' · sales needed '+money(help.salesNeeded)+'/day.')):'';
 return svg
-+'<p class="mut"><span style="color:#1765cc">■</span> Period net '
-+'<span style="color:#137333">■</span> Sales total '
++'<p class="mut"><span style="color:#1765cc">■</span> Balance (bank + in − out) '
++'<span style="color:#137333">■</span> Sales total only '
 +'<span style="color:#e8710a">■</span> Buffer '+money(buffer)
 +' · Tap a point</p>'
-+'<p class="graphpt"><b>'+esc(sel.date)+'</b> · Period net '+money(sel.bal)
++'<p class="graphpt"><b>'+esc(sel.date)+'</b> · Balance '+money(sel.bal)
++(sel.start?'':' · Period net '+money(sel.cum)
 +' · In '+money(sel.inflow)+' · Out '+money(sel.outflow)
-+(dailySales?' · Sales '+money(dailySales)+'/day included':'')+'</p>'
++(dailySales?' · Sales '+money(dailySales)+'/day included':''))+'</p>'
 +'<div class="hbarsrow">'+bars+'</div>'
 +'<p class="mut"><span class="good">■</span> In · <span class="bad">■</span> Out · '
-+esc(rows[0].date)+' to '+esc(rows[rows.length-1].date)
-+' · High '+money(Math.max.apply(null,rows.map(r=>r.bal)))+' · Low '+money(Math.min.apply(null,rows.map(r=>r.bal)))+'</p>'
++esc(dayRows[0].date)+' to '+esc(dayRows[dayRows.length-1].date)
++' · High balance '+money(Math.max.apply(null,dayRows.map(r=>r.bal)))+' · Low balance '+money(Math.min.apply(null,dayRows.map(r=>r.bal)))+'</p>'
 +(note?'<p><b>Decision:</b> '+esc(note)+'</p>':'');
 }
 const dashOrderKey=()=>'cp_dash_order_'+((S.me&&S.me.tenant&&S.me.tenant.id)||'')
@@ -1592,10 +1610,8 @@ const win=wins[id];
 const series=applyDailySales(((f&&f.series)||[]).slice(0,win.days),
 dailySales,win.salesDays);
 const story=dashStory(series,k.cash,buffer);
-let cumTmp=0;const relSeries=series.map(x=>{cumTmp+=(Number(x.inflow)||0)-(Number(x.outflow)||0);
-return Object.assign({},x,{projectedBalance:String(cumTmp)});});
 const safe=safePlan((refs.bills||[]).filter(b=>String(b.dueDate||'').slice(0,10)<=win.to),
-refs.cheques,relSeries,buffer,today(),win.to);
+refs.cheques,series,buffer,today(),win.to);
 const invs=dedupeDocs((refs.invoices||[])
 .filter(x=>String(x.dueDate||'').slice(0,10)<=win.to),refs.cheques,'IN');
 const bills=dedupeDocs((refs.bills||[])
@@ -1610,7 +1626,7 @@ const collectList=invs.slice(0,5).map(x=>({name:x.contactName||x.no||'Customer',
 amount:Number(x.balanceDue)||0,dueDate:String(x.dueDate||'').slice(0,10)}));
 const bigPayments=story.timeline.filter(x=>x.outflow>0).slice()
 .sort((a,b)=>b.outflow-a.outflow).slice(0,5)
-.map(x=>({date:x.date,amount:x.outflow,balanceAfter:x.cum}));
+.map(x=>({date:x.date,amount:x.outflow,balanceAfter:x.balanceAfter}));
 const ovIn=invs.filter(x=>String(x.dueDate||'').slice(0,10)<today())
 .reduce((a,x)=>a+(Number(x.balanceDue)||0),0);
 const ovOut=bills.filter(x=>String(x.dueDate||'').slice(0,10)<today())
@@ -1621,7 +1637,7 @@ dailySales:dailySales,collectList:collectList,bigPayments:bigPayments});
 const health=dashHealth(story,series,{invoices:invs,bills:bills,dailySales:dailySales});
 const aging=agingBuckets(invs,today()),agingPay=agingBuckets(bills,today());
 const scen=scenarioNet(story,dailySales);
-const lateLow=collectLateLow(series,collect,14);
+const lateLow=collectLateLow(series,collect,14,k.cash);
 return{win,series,story,safe,collect,pay,help,invs,bills,health,aging,agingPay,scen,lateLow};}
 const C={};CARD_IDS.forEach(id=>C[id]=makeCtx(id));
 const story=C.story.story,win=C.story.win,perLabel=win.label;
@@ -1635,7 +1651,7 @@ const dayRow=(id,opts)=>'<div class="jumprow carddays">'
 const safeRow=c=>'<div class="item"><div><b>'+esc(c.date||'Not safe in this period')+'</b><small>'
 +esc(c.contactName)+' · '+esc(c.no)+' · due '+esc(c.dueDate)+'</small></div>'
 +'<div class="right"><b>'+money(c.amount)+'</b>'
-+(c.balanceAfter!=null?'<small class="mut">period net after '+money(c.balanceAfter)+'</small>':'')+'</div></div>';
++(c.balanceAfter!=null?'<small class="mut">balance after '+money(c.balanceAfter)+'</small>':'')+'</div></div>';
 const hrow=(t,sub,val,cls)=>'<div class="hrow"><span><b>'+t+'</b><small>'+sub
 +'</small></span><b class="'+(cls||'')+'">'+val+'</b></div>';
 const vc=C.verdict;
@@ -1676,14 +1692,14 @@ const hc=C.helpers,help=hc.help,hstory=hc.story;
 S.helpCtx={series:hc.series,story:hstory,dailySales:dailySales,buffer:buffer};
 const riskCls=r=>r==='HIGH'?'bad':r==='MEDIUM'?'warn':'good';
 const helpHtml=dayRow('helpers')
-+hrow('Safe cheque today','Period lowest net '+money(hstory.low.cum)+' − '+money(buffer)+' buffer (all bank accounts)',
++hrow('Safe cheque today','Lowest balance '+money(hstory.lowestBalance)+' − '+money(buffer)+' buffer (all bank accounts)',
 money(help.safeCheque),'good')
 +(help.canPay?hrow('Can pay '+esc(help.canPay.name)+'?',
 help.canPay.date?'Safe date '+dstr(help.canPay.date)+' · after cheques given'
 :'Not safe in this period · after cheques given',
 (help.canPay.yes?'YES · ':'WAIT · ')+money(help.canPay.amount),
 help.canPay.yes?'good':'bad'):'')
-+(help.collectBefore?hrow('Collect before',
++(help.collectBefore&&help.collectBefore.urgent?hrow('Collect before',
 money(help.collectBefore.amount)+' · collect before lowest day',
 esc(help.collectBefore.name)+' · '+dstr(help.collectBefore.date),'warn'):'')
 +hrow('Credit capacity · '+hc.win.label,'Only if due at period end. Safe at lowest day: '+money(help.safeCheque),
@@ -1694,11 +1710,11 @@ money(help.purchaseCash),'')
 help.overdueRisk,riskCls(help.overdueRisk))
 +hrow('Cheque bounce risk',help.bounceChq
 ?'Cheque in '+money(help.bounceChq.amount)+(help.bounceChq.name?' from '+esc(help.bounceChq.name):'')
-+' bounces, period lowest net '+money(help.bounceLow)
++' bounces, lowest balance '+money(help.bounceLow)
 :'No cheque in waiting in this period',
 help.bounceRisk,riskCls(help.bounceRisk))
-+hrow('Cash runway',help.runway==null?'Period net stays at or above 0'
-:'Period net goes below 0 on day '+(help.runway+1),
++hrow('Cash runway',help.runway==null?'Balance stays at or above 0'
+:'Balance goes below 0 on day '+(help.runway+1),
 help.runway==null?'> '+hc.win.label:help.runway+' days',help.runway==null?'good':'bad')
 +hrow('Sales needed / day','To keep '+money(buffer)+' buffer at lowest day',
 money(help.salesNeeded),help.salesNeeded>dailySales?'warn':'good')
@@ -1706,7 +1722,7 @@ money(help.salesNeeded),help.salesNeeded>dailySales?'warn':'good')
 hrow(esc(c.name),'Due '+dstr(c.dueDate)+' · before lowest '+dstr(hstory.low.date),
 money(c.amount),'warn')).join(''):'<p class="mut">Nothing to collect in this period.</p>')
 +'<h3>Big payments next</h3>'+(help.bigPayments.length?help.bigPayments.map(c=>
-hrow(dstr(c.date),'Period net after '+money(c.balanceAfter),money(c.amount),'bad')).join('')
+hrow(dstr(c.date),'Balance after '+money(c.balanceAfter),money(c.amount),'bad')).join('')
 :'<p class="mut">No big payment in this period.</p>')
 +'<h3>Pay or wait?</h3><label>Payment amount</label>'
 +'<input id="paywaitamt" type="number" inputmode="decimal" min="0" placeholder="0">'
@@ -1761,7 +1777,7 @@ const timeline=tc.story.timeline.length?tc.story.timeline.map(x=>
 +(x.inflow?'In '+short(x.inflow):'')+(x.inflow&&x.outflow?' · ':'')
 +(x.outflow?'Out '+short(x.outflow):'')+'</small></span>'
 +'<span class="right"><b class="'+(x.net<0?'bad':'good')+'">'
-+(x.net<0?'−':'+')+short(Math.abs(x.net))+'</b><small>period net '+short(x.cum)+'</small></span></div>').join('')
++(x.net<0?'−':'+')+short(Math.abs(x.net))+'</b><small>balance '+short(x.balanceAfter)+'</small></span></div>').join('')
 :'<p class="mut">No money in or out in this period.</p>';
 const tlRows=timeline.split('</div>').filter(Boolean).map(x=>x+'</div>');
 const tlVisible=tc.story.timeline.length>7
@@ -1803,13 +1819,13 @@ const riskHtml=dayRow('risk')
 +hrow('Bounce test',rc.help.bounceChq?'Big cheque in '+money(rc.help.bounceChq.amount)+' bounces':'No cheque in waiting',
 rc.help.bounceChq?(rc.help.bounceLow<0?'Danger':'Still safe'):'Safe',rc.help.bounceLow<0?'bad':'good')
 +hrow('Sales -20%','What-if, not saved','NET '+money(rc.scen.salesMinus20),rc.scen.salesMinus20<0?'bad':'warn')
-+hrow('Collect late','Oldest collect 14d late, lowest period net',rc.lateLow==null?'—':money(rc.lateLow),rc.lateLow!=null&&rc.lateLow<0?'bad':'warn');
++hrow('Collect late','Oldest collect 14d late, lowest balance',rc.lateLow==null?'—':money(rc.lateLow),rc.lateLow!=null&&rc.lateLow<0?'bad':'warn');
 const sc=C.safecard;
-const safePct=sc.story.low.cum>0?Math.min(100,Math.round(buffer/sc.story.low.cum*100)):100;
+const safePct=sc.story.lowestBalance>0?Math.min(100,Math.round(buffer/sc.story.lowestBalance*100)):100;
 const safeCardHtml=dayRow('safecard')
 +'<div class="safebig"><b>'+short(sc.help.safeCheque)+'</b><span>Safe cheque today<small>Give now, buffer still kept</small></span></div>'
 +'<div class="bufbar"><i style="width:'+safePct+'%"></i></div>'
-+'<p class="mut bufrow"><span>Buffer <b>'+short(buffer)+'</b></span><span>Lowest <b>'+(sc.story.low.cum<0?'−':'+')+short(Math.abs(sc.story.low.cum))+'</b> · '+dstr(sc.story.low.date)+'</span></p>'
++'<p class="mut bufrow"><span>Buffer <b>'+short(buffer)+'</b></span><span>Lowest balance <b>'+(sc.story.lowestBalance<0?'−':'')+short(Math.abs(sc.story.lowestBalance))+'</b> · '+dstr(sc.story.low.date)+'</span></p>'
 +hrow('Safe payment date','Next supplier · one way only',
 sc.safe[0]&&sc.safe[0].date?dstr(sc.safe[0].date):'Not safe',sc.safe[0]&&sc.safe[0].date?'':'bad')
 +hrow('Sales needed','Per day to keep buffer · now '+short(dailySales),money(sc.help.salesNeeded),sc.help.salesNeeded>dailySales?'warn':'good')
@@ -1822,7 +1838,7 @@ risk:riskHtml,
 trend:dayRow('trend')
 +hrow('NET end','Bank + coming in − going out, '+tc2.win.label,money(tc2.story.netPos),tc2.story.netPos<0?'bad':'good')
 +hrow('Period net','Coming in − going out only',money(tc2.story.net),tc2.story.net<0?'bad':'good')
-+hrow('Lowest','Lowest period net · '+dstr(tc2.story.low.date),money(tc2.story.low.cum),tc2.story.low.cum<0?'bad':'warn')
++hrow('Lowest','Lowest balance · '+dstr(tc2.story.low.date),money(tc2.story.lowestBalance),tc2.story.lowestBalance<0?'bad':tc2.story.lowestBalance<buffer?'warn':'good')
 +hrow('Forecast accuracy','7-day NET forecast vs bank',esc(fcAcc),'')
 +'<div class="pctrend">'+(hs?'<svg viewBox="0 0 340 110" class="histgraph" role="img" aria-label="Past cash graph"><polyline fill="none" stroke="#12805c" stroke-width="3" points="'
 +hs.points.map((q,i)=>{const vs=hs.points.map(z=>z.bal),lo2=Math.min(...vs),hi2=Math.max(...vs);
@@ -1831,11 +1847,12 @@ return (6+i*328/Math.max(1,hs.points.length-1)).toFixed(1)+','+(104-(q.bal-lo2)/
 +hrow('Forecast accuracy','7-day NET forecast vs bank',esc(fcAcc.split(' ·')[0]),'')+'</div>',
 danger:dayRow('danger')
 +'<div class="pcdanger">'
-+hrow('Lowest day · '+dstr(dg.story.low.date),esc(lowCause),(dg.story.low.cum<0?'−':'+')+short(Math.abs(dg.story.low.cum)),dg.story.low.cum<0?'bad':'warn')
++hrow('Lowest day · '+dstr(dg.story.low.date),esc(lowCause),(dg.story.lowestBalance<0?'−':'')+short(Math.abs(dg.story.lowestBalance)),dg.story.lowestBalance<0?'bad':dg.story.lowestBalance<buffer?'warn':'good')
 +hrow('Overdue collect',(d.overdueInvoices||[]).length+' invoices','+'+short(ov.receivables),'good')
 +hrow('Overdue pay',(d.overdueBills||[]).length+' bills','−'+short(ov.payables),'bad')+'</div>'
 +'<p class="phonly">'+dstr(dg.story.low.date)+' lowest point — '+esc(lowCause)+'.</p><p class="mut phonly">'
-+(dg.collect?'Collect '+esc(dg.collect.contactName||'oldest invoice')+' before '
++(dg.story.lowestBalance>=buffer?'Buffer kept at lowest balance.'
+:dg.collect?'Collect '+esc(dg.collect.contactName||'oldest invoice')+' before '
 +dstr(dg.story.low.date)+' to stay safe.'
 :'Delay payment or collect money before '+dstr(dg.story.low.date)+'.')
 +'</p>',
@@ -1900,7 +1917,7 @@ const heroCls=vc.story.verdict.toLowerCase();
 const hero='<section class="ophero '+heroCls+'">'
 +'<div class="oph1"><span class="opdot"></span><b>'+vc.story.verdict+'</b><small>'+esc(vc.win.label.toUpperCase())+'</small>'
 +'<button type="button" class="ophfind" data-a="jump" data-v="'+jumpV+'" title="See in Search" aria-label="See in Search">Find</button>'+shrBtn('hero',' onhero')+'</div>'
-+'<p>Lowest <b>'+dstr(vc.story.low.date)+'</b> · period net <b>'+(vc.story.low.cum<0?'−':'+')+short(Math.abs(vc.story.low.cum))+'</b>'
++'<p>Lowest <b>'+dstr(vc.story.low.date)+'</b> · balance <b>'+(vc.story.lowestBalance<0?'−':'')+short(Math.abs(vc.story.lowestBalance))+'</b>'
 +(vc.story.verdict==='DANGER'?' · short <b>'+short(vc.story.short)+'</b>, collect before then'
 :vc.story.verdict==='LOW'?' · below buffer <b>'+short(buffer)+'</b> — collect before then'
 :' · buffer <b>'+short(buffer)+'</b> kept')
@@ -2244,6 +2261,12 @@ const byDay={};S.calEv.forEach(e=>{(byDay[e.date]=byDay[e.date]||[]).push(e);});
 let refs=null;try{refs=await loadRefs();}catch(e){}
 const dailySales=Math.max(0,Number(S.me&&S.me.tenant&&S.me.tenant.dailyAverageSales)||0);
 const cn=calNet(S.calEv,dailySales,today(),refs,grid.map(c=>c.date).concat([S.calDay]));
+let calBank=null;
+try{const dash=demo?DEMO.dash:await dc('dash',()=>R('rpc_dashboard'),'cal');
+if(dash&&dash.totalCash!=null)calBank=Number(dash.totalCash);}catch(e){}
+if(calBank==null)calBank=((refs&&refs.banks)||[]).reduce((a,b)=>a+(Number(b.currentBalance)||0),0);
+const calBuffer=bankBufferTotal(refs&&refs.banks);
+const calBal=calBalances(S.calEv,cn,calBank,today(),grid.map(c=>c.date));
 const name=new Date(S.calY,S.calM,1).toLocaleDateString('en-GB',{month:'long',year:'numeric'});
 const selEv=calDayEvents(S.calEv,S.calDay);
 const selNet=(cn.byDay[S.calDay]||{net:0,sales:0});
@@ -2256,7 +2279,8 @@ app.innerHTML='<h2>Calendar</h2><div class="row"><button class="ghost fix" data-
 +'<div class="cal">'+['Su','Mo','Tu','We','Th','Fr','Sa'].map(d=>'<div class="dow">'+d+'</div>').join('')
 +grid.map(c=>{const all=byDay[c.date]||[],open=all.filter(e=>!isSettled(e));
 const dn=cn.byDay[c.date]||{net:0};
-const danger=open.some(e=>e.direction==='OUT'&&c.date<today()&&(cn.counted[e.id]||0)>0)||dn.net<=-50000;
+const danger=open.some(e=>e.direction==='OUT'&&c.date<today()&&(cn.counted[e.id]||0)>0)
+||(c.date>=today()&&calBal[c.date]!=null&&calBal[c.date]<calBuffer);
 return '<button class="day '+(c.inMonth?'':'off')+(c.date===today()?' today':'')+(c.date===S.calDay?' sel':'')+'" data-a="calday" data-v="'+c.date+'" title="NET '+esc(netExact(dn.net))+(danger?' \u00b7 Danger day':'')+'"><span class="n">'+c.day+'</span>'+(danger?'<span class="dangerdot" aria-label="Danger"></span>':'')
 +'<span class="calnet '+netCls(dn.net)+'">'+calNetShort(dn.net)+'</span></button>';}).join('')
 +'</div><div class="card" style="margin-top:10px"><h3 class="caldayhead"><span>'+esc(selName)+(S.calDay===today()?' \u00b7 Today':'')+'</span><span class="calnetbig '+netCls(selNet.net)+'">NET '+esc(netExact(selNet.net))+'</span></h3>'
@@ -2392,13 +2416,16 @@ S.kindOpen=false;if(S.addScroll){S.addScroll=false;requestAnimationFrame(()=>{co
 updateBalPrev();updateCalc();
 if(addKind==='chqOut')(async()=>{const el=document.getElementById('safehint');if(!el)return;
 try{const f=demo?DEMO.fc:await dc('fc90',()=>R('rpc_forecast',{p_days:90}));
+const dash=demo?DEMO.dash:await dc('dash',()=>R('rpc_dashboard')).catch(()=>null);
+const bank=dash&&dash.totalCash!=null?dash.totalCash
+:(r.banks||[]).reduce((a,b)=>a+(Number(b.currentBalance)||0),0);
 const daily=Math.max(0,Number(S.me&&S.me.tenant&&S.me.tenant.dailyAverageSales)||0);
 const buffer=bankBufferTotal(r.banks);
 const ser=applyDailySales(((f&&f.series)||[]).slice(0,30),daily,30);
 if(!ser.length){el.textContent='';return;}
-const story=dashStory(ser,0,buffer);
+const story=dashStory(ser,bank,buffer);
 el.innerHTML='Safe cheque today: give up to <b>'+money(safeChequeAmt(story))
-+'</b> (30 days. Period lowest net '+money(story.low.cum)+' on '
++'</b> (30 days. Lowest balance '+money(story.lowestBalance)+' on '
 +esc(story.low.date)+' \u2212 '+money(buffer)+' buffer (all bank accounts))';
 }catch(e){el.textContent='';}})();}
 async function submitEntry(fd,again){const g=n=>{const v=(fd.get(n)||'').toString().trim();return v||undefined;};
@@ -3503,7 +3530,7 @@ return;}
 if(['paywaitamt','whatsales','whatpay'].includes(e.target.id)&&S.helpCtx){
 const ctx=S.helpCtx;
 if(e.target.id==='paywaitamt'){const out=document.getElementById('paywaitout');
-const r=payWait(ctx.series,Number(e.target.value)||0,ctx.buffer);
+const r=payWait(ctx.series,Number(e.target.value)||0,ctx.buffer,ctx.story&&ctx.story.bank);
 if(out)out.innerHTML=r.amount?(r.yes?'<b class="good">YES</b> pay '+money(r.amount)+' today, buffer kept.'
 :'<b class="bad">WAIT</b> '+(r.date?'safe date '+esc(r.date):'not safe in this period')+' for '+money(r.amount)+'.')
 :'Type amount. Answer uses this period only.';}
