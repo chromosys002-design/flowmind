@@ -1,5 +1,5 @@
 'use strict';
-const WEB_VER='2.0.35';const COPY='© '+new Date().getFullYear()+' ChromoSys';
+const WEB_VER='2.0.36';const COPY='© '+new Date().getFullYear()+' ChromoSys';
 function effVer(native){return verCmp(WEB_VER,native||'0')>0?WEB_VER:String(native||WEB_VER);}
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function verCmp(a,b){a=String(a||'0').split('.');b=String(b||'0').split('.');
@@ -863,7 +863,24 @@ else if(e[1].startsWith(q)||words.some(w=>w.startsWith(q)))sc=60;
 else if(e[2].includes(q))sc=40;
 if(sc>score){score=sc;best={group:e[0],row:e[1]};}}
 return best;}
-if(typeof module!=='undefined'&&module.exports)module.exports={realDate,amtParse,csvNorm,isSettled,recurOcc,txMatchQ,backupCounts,verOk,pinOk,cents,dedupeDocs,snapTrim,snapValid,SNAP_CAP,fmtMoney,esc,csvParse,csvMake,shortCode,monthGrid,txDirection,txLabel,normApprovals,dashKpis,forecastOverdue,pdfMake,pdfReport,pdfTotals,pdfDate,pdfShort,bankShort,pdfFitCols,waUrl,calcExpr,nextChequeNo,statusWord,kindWord,fieldWord,reminderDays,reminderTypes,reminderPick,reminderNotes,bestBank,verCmp,WEB_VER,effVer,safePlan,bankBufferTotal,bankDeleteMsg,bankIsPrimary,TX_IN,TX_SORT,TX_STATUS,TX_DEFAULT,txResetDefault,txInMatch,txStatusMatch,cardStatus,cardSoon,cardToday,statusPill,statusLabel,safeChequeAmt,sortTx,exportMeta,fileSlug,exportName,dashStory,decideHelpers,agingBuckets,topShare,dashHealth,scenarioNet,collectLateLow,applyDailySales,historyStats,dashOrder,dashLayout,periodWindow,TOP_DAYS,normTopDay,calDayEvents,calClean,calNet,calBalances,calNetShort,recurringNextDates,payWait,whatIf,queueMine,queueKeepAfterLogout,queueLabel,queueFull,QUEUE_MAX,DEAD_MAX,QUEUE_BYTES,pollShouldRun,pollHash,duePhrase,cardDirLabel,settingsMatch,SETTINGS_INDEX};
+function graphRows(series,bank,dailySales){bank=cents(bank);let cum=0,salesCum=0;
+const dayRows=(series||[]).map(x=>{cum=cents(cum+(Number(x.inflow)||0)-(Number(x.outflow)||0));
+salesCum=cents(salesCum+(Number(x.sales!=null?x.sales:dailySales)||0));
+return{date:String(x.date||'').slice(0,10),inflow:Number(x.inflow)||0,
+outflow:Number(x.outflow)||0,cum,bal:cents(bank+cum),sales:salesCum};});
+// Day 0 = Bank now (start point). Day N = Nth date in the selected period.
+return[{date:'Bank now',inflow:0,outflow:0,cum:0,bal:bank,sales:0,start:true}]
+.concat(dayRows).map((r,i)=>Object.assign({},r,{i,day:i}));}
+function graphIndexAt(frac,count){if(count<=1)return 0;
+const pad=8,W=340,vx=Math.max(0,Math.min(1,Number(frac)||0))*W;
+return Math.max(0,Math.min(count-1,Math.round((vx-pad)/(W-2*pad)*(count-1))));}
+function graphReadout(r,dailySales,fmt){fmt=fmt||(v=>fmtMoney(v,'LKR'));if(!r)return'';
+if(r.start)return'Day 0 \u00b7 Bank now \u00b7 Balance '+fmt(r.bal);
+return'Day '+r.day+' \u00b7 '+r.date+' \u00b7 Balance '+fmt(r.bal)
++' \u00b7 Period net '+fmt(r.cum)+' \u00b7 In '+fmt(r.inflow)
++' \u00b7 Out '+fmt(r.outflow)
++(dailySales?' \u00b7 Sales '+fmt(dailySales)+'/day included':'');}
+if(typeof module!=='undefined'&&module.exports)module.exports={realDate,amtParse,csvNorm,isSettled,recurOcc,txMatchQ,backupCounts,verOk,pinOk,cents,dedupeDocs,snapTrim,snapValid,SNAP_CAP,fmtMoney,esc,csvParse,csvMake,shortCode,monthGrid,txDirection,txLabel,normApprovals,dashKpis,forecastOverdue,pdfMake,pdfReport,pdfTotals,pdfDate,pdfShort,bankShort,pdfFitCols,waUrl,calcExpr,nextChequeNo,statusWord,kindWord,fieldWord,reminderDays,reminderTypes,reminderPick,reminderNotes,bestBank,verCmp,WEB_VER,effVer,safePlan,bankBufferTotal,bankDeleteMsg,bankIsPrimary,TX_IN,TX_SORT,TX_STATUS,TX_DEFAULT,txResetDefault,txInMatch,txStatusMatch,cardStatus,cardSoon,cardToday,statusPill,statusLabel,safeChequeAmt,sortTx,exportMeta,fileSlug,exportName,dashStory,decideHelpers,agingBuckets,topShare,dashHealth,scenarioNet,collectLateLow,applyDailySales,historyStats,dashOrder,dashLayout,periodWindow,TOP_DAYS,normTopDay,calDayEvents,calClean,calNet,calBalances,graphRows,graphIndexAt,graphReadout,calNetShort,recurringNextDates,payWait,whatIf,queueMine,queueKeepAfterLogout,queueLabel,queueFull,QUEUE_MAX,DEAD_MAX,QUEUE_BYTES,pollShouldRun,pollHash,duePhrase,cardDirLabel,settingsMatch,SETTINGS_INDEX};
 if(typeof document!=='undefined'){(function(){
 const AUTH='https://ep-red-bonus-bi1lvl6z.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth';
 const DATA='https://ep-red-bonus-bi1lvl6z.apirest.c-5.ap-southeast-1.aws.neon.tech/neondb/rest/v1';
@@ -1444,40 +1461,93 @@ loadRefs(wasCached&&!switched).then(()=>{if(wasCached&&S.view==='home')vHome();}
 .catch(()=>{});flushQueue();},400);}
 async function doLogin(email,password){await authPost('/sign-in/email',{email:email,password:password});
 S.jwt=null;await getToken();await ensureSession();}
+function initGraphDrag(){document.querySelectorAll('svg.advgraph[data-graph]').forEach(svg=>{
+if(svg.dataset.dragInit)return;svg.dataset.dragInit='1';
+const wrap=svg.closest('.graphwrap'),read=wrap&&wrap.querySelector('.graphpt');
+const pts=[...svg.querySelectorAll('.gpt')],n=pts.length;if(!n)return;
+const line=svg.querySelector('.gdayline'),lab=svg.querySelector('.gdaylab'),
+hdl=svg.querySelector('.gdayhdl'),dot=svg.querySelector('.gdaydot'),arr=svg.querySelectorAll('.gdayarr');
+const daily=Number(svg.dataset.daily)||0;let drag=false,pid=null;
+const show=i=>{const c=pts[i];if(!c)return;S.graphPt=i;
+const cx=c.getAttribute('cx'),cy=c.getAttribute('cy');
+if(line){line.setAttribute('x1',cx);line.setAttribute('x2',cx);}
+if(hdl){hdl.setAttribute('cx',cx);hdl.setAttribute('cy',cy);}
+if(dot){dot.setAttribute('cx',cx);dot.setAttribute('cy',cy);}
+arr.forEach((a,k)=>{a.setAttribute('x',Number(cx)+(k?-16:11));
+a.setAttribute('y',Number(cy)+3);});
+if(lab){lab.textContent='Day '+c.dataset.day+(c.dataset.start?' \u00b7 Bank now':' \u00b7 '+c.dataset.date);
+lab.setAttribute('x',Math.max(34,Math.min(306,Number(cx))));}
+if(read)read.innerHTML='<b>'+esc(graphReadout({day:Number(c.dataset.day),
+date:c.dataset.date,start:!!c.dataset.start,bal:Number(c.dataset.bal),
+cum:Number(c.dataset.cum),inflow:Number(c.dataset.inflow),
+outflow:Number(c.dataset.outflow)},daily,money))+'</b>';};
+const pick=e=>{const r=svg.getBoundingClientRect();
+show(graphIndexAt((e.clientX-r.left)/Math.max(1,r.width),n));};
+svg.addEventListener('pointerdown',e=>{if(e.isPrimary===false
+||(e.button!=null&&e.button!==0))return;
+e.preventDefault();e.stopPropagation();drag=true;pid=e.pointerId;
+try{svg.setPointerCapture(pid);}catch(x){}pick(e);});
+svg.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==pid)return;
+e.preventDefault();e.stopPropagation();pick(e);});
+const end=e=>{if(e.pointerId!==pid)return;drag=false;pid=null;
+e.stopPropagation();};
+svg.addEventListener('pointerup',end);
+svg.addEventListener('pointercancel',end);});}
 function chartHtml(series,story,help,dailySales,buffer){buffer=Math.max(0,Number(buffer!=null?buffer:(story&&story.buffer))||0);
 if(!series.length)return '<p class="mut">No graph data in this period.</p>';
 const bank=cents(story&&story.bank);
-let cum=0,salesCum=0;
-const dayRows=series.map(x=>{cum=cents(cum+(Number(x.inflow)||0)-(Number(x.outflow)||0));
-salesCum=cents(salesCum+(Number(x.sales!=null?x.sales:dailySales)||0));
-return{date:String(x.date||'').slice(0,10),
-inflow:Number(x.inflow)||0,outflow:Number(x.outflow)||0,
-cum,bal:cents(bank+cum),sales:salesCum};});
-const rows=[{date:'Bank now',inflow:0,outflow:0,cum:0,bal:bank,sales:0,start:true}]
-.concat(dayRows).map((r,i)=>Object.assign({},r,{i}));
-const vals=[0,buffer];rows.forEach(x=>vals.push(x.bal));if(dailySales)rows.forEach(x=>vals.push(x.sales));
+const rows=graphRows(series,bank,dailySales),dayRows=rows.slice(1);
+const vals=[0,buffer,bank];rows.forEach(x=>vals.push(x.bal));if(dailySales)rows.forEach(x=>vals.push(x.sales));
 let lo=Math.min.apply(null,vals),hi=Math.max.apply(null,vals);if(hi===lo)hi=lo+1;
-const W=340,H=170,pad=8,x=i=>pad+i*(W-2*pad)/Math.max(1,rows.length-1),
-y=v=>H-pad-(v-lo)/(hi-lo)*(H-2*pad);
+const W=340,H=192,pad=8,top=24,bot=20,x=i=>pad+i*(W-2*pad)/Math.max(1,rows.length-1),
+y=v=>H-bot-(v-lo)/(hi-lo)*(H-top-bot);
 const line=k=>rows.map(r=>x(r.i).toFixed(1)+','+y(r[k]).toFixed(1)).join(' ');
-const low=dayRows.length?rows.slice(1).reduce((a,r)=>r.bal<a.bal?r:a,rows[1]):rows[0];
-const step=Math.max(1,Math.ceil(rows.length/60));
-const pts=rows.filter((r,i)=>i%step===0||i===rows.length-1||r===low);
-let svg='<svg viewBox="0 0 '+W+' '+H+'" class="advgraph" role="img" aria-label="Advanced cash graph">'
+const low=dayRows.length?dayRows.reduce((a,r)=>r.bal<a.bal?r:a,dayRows[0]):rows[0];
+const sel=rows[S.graphPt]!=null?rows[S.graphPt]:low;
+const bankAmt=(bank<0?'-':'')+Math.abs(Math.round(bank)).toLocaleString('en-US');
+const bankLabY=y(bank)>top+16?y(bank)-5:y(bank)+13;
+const ticks=[0,Math.round((rows.length-1)/3),Math.round(2*(rows.length-1)/3),rows.length-1]
+.filter((v,i,a)=>a.indexOf(v)===i);
+let svg='<div class="graphwrap"><svg viewBox="0 0 '+W+' '+H+'" class="advgraph" data-graph="1" data-daily="'+(Number(dailySales)||0)
++'" role="img" aria-label="Future cash graph. Drag the day line to see each day balance.">'
 +'<polygon points="'+pad+','+y(0).toFixed(1)+' '+line('bal')+' '+(W-pad)+','+y(0).toFixed(1)+'" fill="#1765cc22"/>'
 +'<line x1="0" x2="'+W+'" y1="'+y(0).toFixed(1)+'" y2="'+y(0).toFixed(1)+'" stroke="#98a8bf" stroke-width="1"/>'
 +'<line x1="0" x2="'+W+'" y1="'+y(buffer).toFixed(1)+'" y2="'+y(buffer).toFixed(1)
 +'" stroke="#e8710a" stroke-dasharray="5 4" stroke-width="1.5"/>'
 +(dailySales?'<polyline fill="none" stroke="#137333" stroke-dasharray="5 4" stroke-width="2" points="'+line('sales')+'"/>':'')
++'<line class="gbankline" x1="0" x2="'+W+'" y1="'+y(bank).toFixed(1)+'" y2="'+y(bank).toFixed(1)
++'" stroke="#d92d20" stroke-width="2"/>'
++'<text class="gbanklab" x="'+(low.i<rows.length/3?W-10:34)+'"'
++(low.i<rows.length/3?' text-anchor="end"':'')+' y="'+bankLabY.toFixed(1)
++'" font-size="9" font-weight="300" fill="#d92d20">'+esc(bankAmt)+'</text>'
 +'<polyline fill="none" stroke="#1765cc" stroke-width="2.5" points="'+line('bal')+'"/>'
-+pts.map(r=>'<circle cx="'+x(r.i).toFixed(1)+'" cy="'+y(r.bal).toFixed(1)
-+'" r="'+(r===low?6:9)+'" fill="'+(r===low?'#b3261e':'#1765cc22')
-+'" stroke="'+(r===low?'#fff':'none')+'" data-a="graphpt" data-v="'+r.i+'" style="cursor:pointer"><title>'
-+esc(r.date)+' '+esc(money(r.bal))+'</title></circle>').join('')
++'<line class="gdayline" x1="'+x(sel.i).toFixed(1)+'" x2="'+x(sel.i).toFixed(1)
++'" y1="'+(top-8)+'" y2="'+(H-bot+6)+'" stroke="#6941c6" stroke-width="1.2"/>'
++rows.map(r=>'<circle class="gpt" cx="'+x(r.i).toFixed(1)+'" cy="'+y(r.bal).toFixed(1)
++'" r="10" fill="transparent" data-day="'+r.day+'" data-date="'+esc(r.date)
++'" data-bal="'+r.bal+'" data-cum="'+r.cum+'" data-inflow="'+r.inflow
++'" data-outflow="'+r.outflow+'"'+(r.start?' data-start="1"':'')
++' style="cursor:pointer"><title>Day '+r.day+' '+esc(r.date)+' '+esc(money(r.bal))+'</title></circle>').join('')
++'<circle cx="'+x(low.i).toFixed(1)+'" cy="'+y(low.bal).toFixed(1)
++'" r="6" fill="#7a271a" stroke="#fff" stroke-width="2" pointer-events="none"/>'
 +'<text x="'+Math.min(W-118,Math.max(2,x(low.i)-40)).toFixed(1)+'" y="'
-+Math.max(12,y(low.bal)-10).toFixed(1)+'" font-size="11" fill="#b3261e" font-weight="700">LOWEST '
-+esc(low.date.slice(5))+'</text></svg>';
-const sel=rows[S.graphPt]!=null?rows[S.graphPt]:low;
++Math.max(top+2,y(low.bal)-10).toFixed(1)+'" font-size="11" fill="#7a271a" font-weight="700" pointer-events="none">LOWEST '
++esc(low.date.slice(5))+'</text>'
++'<circle class="gdayhdl" cx="'+x(sel.i).toFixed(1)+'" cy="'+y(sel.bal).toFixed(1)
++'" r="8" fill="#fff" stroke="#6941c6" stroke-width="2.5" pointer-events="none"/>'
++'<circle cx="'+x(sel.i).toFixed(1)+'" cy="'+y(sel.bal).toFixed(1)
++'" r="2.6" fill="#6941c6" pointer-events="none" class="gdaydot"/>'
++'<text class="gdayarr" x="'+(x(sel.i)-16).toFixed(1)+'" y="'+(y(sel.bal)+3).toFixed(1)
++'" font-size="11" fill="#6941c6" pointer-events="none">‹</text>'
++'<text class="gdayarr" x="'+(x(sel.i)+11).toFixed(1)+'" y="'+(y(sel.bal)+3).toFixed(1)
++'" font-size="11" fill="#6941c6" pointer-events="none">›</text>'
++'<text class="gdaylab" x="'+Math.max(34,Math.min(306,x(sel.i))).toFixed(1)+'" y="12" text-anchor="middle"'
++' font-size="9" font-weight="300" fill="#6941c6">Day '+sel.day
++(sel.start?' · Bank now':' · '+esc(sel.date))+'</text>'
++ticks.map(i=>'<text x="'+x(i).toFixed(1)+'" y="'+(H-4)+'" text-anchor="'
++(i===0?'start':i===rows.length-1?'end':'middle')
++'" font-size="9" font-weight="300" class="gtick">Day '+i+'</text>').join('')
++'</svg>';
 const nb=Math.min(14,dayRows.length),per=Math.ceil(dayRows.length/nb),buckets=[];
 for(let i=0;i<dayRows.length;i+=per){const part=dayRows.slice(i,i+per);
 buckets.push({in:part.reduce((a,r)=>a+r.inflow,0),out:part.reduce((a,r)=>a+r.outflow,0)});}
@@ -1491,13 +1561,12 @@ const note=story&&help?((story.verdict==='SAFE'
 +' · sales needed '+money(help.salesNeeded)+'/day.')):'';
 return svg
 +'<p class="mut"><span style="color:#1765cc">■</span> Balance (bank + in − out) '
++'<span style="color:#d92d20">■</span> Bank balance '
++'<span style="color:#6941c6">■</span> Drag day line '
 +'<span style="color:#137333">■</span> Sales total only '
 +'<span style="color:#e8710a">■</span> Buffer '+money(buffer)
-+' · Tap a point</p>'
-+'<p class="graphpt"><b>'+esc(sel.date)+'</b> · Balance '+money(sel.bal)
-+(sel.start?'':' · Period net '+money(sel.cum)
-+' · In '+money(sel.inflow)+' · Out '+money(sel.outflow)
-+(dailySales?' · Sales '+money(dailySales)+'/day included':''))+'</p>'
++' · Drag ‹ › to move day</p>'
++'<p class="graphpt"><b>'+esc(graphReadout(sel,dailySales,money))+'</b></p></div>'
 +'<div class="hbarsrow">'+bars+'</div>'
 +'<p class="mut"><span class="good">■</span> In · <span class="bad">■</span> Out · '
 +esc(dayRows[0].date)+' to '+esc(dayRows[dayRows.length-1].date)
@@ -1960,7 +2029,7 @@ app.innerHTML=hero
 +hrow('Bounce test',rc.help.bounceChq?'Big cheque in bounces':'No cheque in waiting',rc.help.bounceChq?(rc.help.bounceLow<0?'Danger':'Still safe'):'Safe',rc.help.bounceLow<0?'bad':'good')
 +hrow('Past cash trend',hs?dstr(hs.from)+' to '+dstr(hs.to):'',hs&&hs.trend!=null?(hs.trend<0?'▼ ':'▲ ')+Math.abs(hs.trend)+'%':'—',hs&&hs.trend<0?'bad':'good')
 +'</div></section></div>';
-initDashDrag();
+initDashDrag();initGraphDrag();
 if(S.restoreScroll!=null){window.scrollTo(0,S.restoreScroll);S.restoreScroll=null;}
 scheduleReminders();
 }catch(e){app.innerHTML=errBox(e)+'<button data-a="go" data-v="home">Retry</button>';}}
@@ -3591,7 +3660,7 @@ if(tb)tb.hidden=!(S.me&&S.view==='tx'&&window.scrollY>600);startClock();updBar()
 let tStart=null;
 document.addEventListener('touchstart',e=>{const t=e.changedTouches[0];
 tStart={x:t.clientX,y:t.clientY,at:Date.now(),
-bad:!!e.target.closest('input,select,textarea,.cal,#nav,header')};},{passive:true});
+bad:!!e.target.closest('input,select,textarea,.cal,#nav,header,.advgraph')};},{passive:true});
 document.addEventListener('touchend',e=>{
 if(S.dragMoved){tStart=null;return;}
 if(!tStart||tStart.bad||!S.me)return;

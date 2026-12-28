@@ -437,3 +437,7 @@ html.dark .addlist .xopt.on{background:#12233f}
 .remnum{width:52px;padding:4px 6px;text-align:center;font-weight:800;border-radius:8px}
 .savedok{color:var(--ok);font-weight:800}
 .setform .setrow{cursor:default}
+.advgraph{touch-action:none;-webkit-user-select:none;user-select:none;cursor:ew-resize}
+.gtick{fill:#667085}html.dark .gtick{fill:#a7b4cc}
+html.dark .gdaylab{fill:#b9a7f5}html.dark .gdayline{stroke:#b9a7f5}
+html.dark .gbanklab{fill:#f97066}html.dark .gbankline{stroke:#f97066}
