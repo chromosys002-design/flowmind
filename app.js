@@ -1,5 +1,5 @@
 'use strict';
-const WEB_VER='2.0.36';const COPY='© '+new Date().getFullYear()+' ChromoSys';
+const WEB_VER='2.0.37';const COPY='© '+new Date().getFullYear()+' ChromoSys';
 function effVer(native){return verCmp(WEB_VER,native||'0')>0?WEB_VER:String(native||WEB_VER);}
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function verCmp(a,b){a=String(a||'0').split('.');b=String(b||'0').split('.');
@@ -880,7 +880,26 @@ return'Day '+r.day+' \u00b7 '+r.date+' \u00b7 Balance '+fmt(r.bal)
 +' \u00b7 Period net '+fmt(r.cum)+' \u00b7 In '+fmt(r.inflow)
 +' \u00b7 Out '+fmt(r.outflow)
 +(dailySales?' \u00b7 Sales '+fmt(dailySales)+'/day included':'');}
-if(typeof module!=='undefined'&&module.exports)module.exports={realDate,amtParse,csvNorm,isSettled,recurOcc,txMatchQ,backupCounts,verOk,pinOk,cents,dedupeDocs,snapTrim,snapValid,SNAP_CAP,fmtMoney,esc,csvParse,csvMake,shortCode,monthGrid,txDirection,txLabel,normApprovals,dashKpis,forecastOverdue,pdfMake,pdfReport,pdfTotals,pdfDate,pdfShort,bankShort,pdfFitCols,waUrl,calcExpr,nextChequeNo,statusWord,kindWord,fieldWord,reminderDays,reminderTypes,reminderPick,reminderNotes,bestBank,verCmp,WEB_VER,effVer,safePlan,bankBufferTotal,bankDeleteMsg,bankIsPrimary,TX_IN,TX_SORT,TX_STATUS,TX_DEFAULT,txResetDefault,txInMatch,txStatusMatch,cardStatus,cardSoon,cardToday,statusPill,statusLabel,safeChequeAmt,sortTx,exportMeta,fileSlug,exportName,dashStory,decideHelpers,agingBuckets,topShare,dashHealth,scenarioNet,collectLateLow,applyDailySales,historyStats,dashOrder,dashLayout,periodWindow,TOP_DAYS,normTopDay,calDayEvents,calClean,calNet,calBalances,graphRows,graphIndexAt,graphReadout,calNetShort,recurringNextDates,payWait,whatIf,queueMine,queueKeepAfterLogout,queueLabel,queueFull,QUEUE_MAX,DEAD_MAX,QUEUE_BYTES,pollShouldRun,pollHash,duePhrase,cardDirLabel,settingsMatch,SETTINGS_INDEX};
+function graphAmt(v){v=Number(v)||0;
+return(v<0?'-':'')+Math.abs(Math.round(v)).toLocaleString('en-US');}
+// Crossing labels at the day line: name + value per line, colour matched,
+// no boxes. Labels sit on the side with room and are pushed apart
+// vertically (min 12px) and clamped inside the graph when values are close.
+function graphCross(items,cx){const W=340,minY=30,maxY=178,gap=12;
+const left=cx>W/2,x=left?cx-7:cx+7,anchor=left?'end':'start';
+const sorted=items.map((it,i)=>Object.assign({},it,{i,ly:Math.max(minY,it.y-4)}))
+.sort((a,b)=>a.ly-b.ly);
+for(let i=1;i<sorted.length;i++)
+if(sorted[i].ly<sorted[i-1].ly+gap)sorted[i].ly=sorted[i-1].ly+gap;
+if(sorted.length&&sorted[sorted.length-1].ly>maxY){
+sorted[sorted.length-1].ly=maxY;
+for(let i=sorted.length-2;i>=0;i--)
+if(sorted[i].ly>sorted[i+1].ly-gap)sorted[i].ly=sorted[i+1].ly-gap;}
+const out=new Array(items.length);
+sorted.forEach(it=>{out[it.i]={k:it.k,text:it.label+' '+graphAmt(it.value),
+x,anchor,ly:Math.round(it.ly*10)/10,y:it.y};});
+return out;}
+if(typeof module!=='undefined'&&module.exports)module.exports={realDate,amtParse,csvNorm,isSettled,recurOcc,txMatchQ,backupCounts,verOk,pinOk,cents,dedupeDocs,snapTrim,snapValid,SNAP_CAP,fmtMoney,esc,csvParse,csvMake,shortCode,monthGrid,txDirection,txLabel,normApprovals,dashKpis,forecastOverdue,pdfMake,pdfReport,pdfTotals,pdfDate,pdfShort,bankShort,pdfFitCols,waUrl,calcExpr,nextChequeNo,statusWord,kindWord,fieldWord,reminderDays,reminderTypes,reminderPick,reminderNotes,bestBank,verCmp,WEB_VER,effVer,safePlan,bankBufferTotal,bankDeleteMsg,bankIsPrimary,TX_IN,TX_SORT,TX_STATUS,TX_DEFAULT,txResetDefault,txInMatch,txStatusMatch,cardStatus,cardSoon,cardToday,statusPill,statusLabel,safeChequeAmt,sortTx,exportMeta,fileSlug,exportName,dashStory,decideHelpers,agingBuckets,topShare,dashHealth,scenarioNet,collectLateLow,applyDailySales,historyStats,dashOrder,dashLayout,periodWindow,TOP_DAYS,normTopDay,calDayEvents,calClean,calNet,calBalances,graphRows,graphIndexAt,graphReadout,graphAmt,graphCross,calNetShort,recurringNextDates,payWait,whatIf,queueMine,queueKeepAfterLogout,queueLabel,queueFull,QUEUE_MAX,DEAD_MAX,QUEUE_BYTES,pollShouldRun,pollHash,duePhrase,cardDirLabel,settingsMatch,SETTINGS_INDEX};
 if(typeof document!=='undefined'){(function(){
 const AUTH='https://ep-red-bonus-bi1lvl6z.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth';
 const DATA='https://ep-red-bonus-bi1lvl6z.apirest.c-5.ap-southeast-1.aws.neon.tech/neondb/rest/v1';
@@ -1466,7 +1485,8 @@ if(svg.dataset.dragInit)return;svg.dataset.dragInit='1';
 const wrap=svg.closest('.graphwrap'),read=wrap&&wrap.querySelector('.graphpt');
 const pts=[...svg.querySelectorAll('.gpt')],n=pts.length;if(!n)return;
 const line=svg.querySelector('.gdayline'),lab=svg.querySelector('.gdaylab'),
-hdl=svg.querySelector('.gdayhdl'),dot=svg.querySelector('.gdaydot'),arr=svg.querySelectorAll('.gdayarr');
+hdl=svg.querySelector('.gdayhdl'),dot=svg.querySelector('.gdaydot'),arr=svg.querySelectorAll('.gdayarr'),
+crossLabs=svg.querySelectorAll('.gcross'),crossDots=svg.querySelectorAll('.gcrossdot');
 const daily=Number(svg.dataset.daily)||0;let drag=false,pid=null;
 const show=i=>{const c=pts[i];if(!c)return;S.graphPt=i;
 const cx=c.getAttribute('cx'),cy=c.getAttribute('cy');
@@ -1477,6 +1497,18 @@ arr.forEach((a,k)=>{a.setAttribute('x',Number(cx)+(k?-16:11));
 a.setAttribute('y',Number(cy)+3);});
 if(lab){lab.textContent='Day '+c.dataset.day+(c.dataset.start?' \u00b7 Bank now':' \u00b7 '+c.dataset.date);
 lab.setAttribute('x',Math.max(34,Math.min(306,Number(cx))));}
+const items=[{k:'bal',label:'Balance',value:Number(c.dataset.bal),y:Number(cy)},
+{k:'bank',label:'Bank balance',value:Number(svg.dataset.bank),y:Number(svg.dataset.ybank)}];
+if(daily)items.push({k:'sales',label:'Sales total',value:Number(c.dataset.sales),
+y:Number(c.dataset.ysales)});
+items.push({k:'buffer',label:'Buffer',value:Number(svg.dataset.buffer),
+y:Number(svg.dataset.ybuffer)});
+const placed={};graphCross(items,Number(cx)).forEach(p=>{placed[p.k]=p;});
+crossLabs.forEach(t=>{const p=placed[t.dataset.k];if(!p)return;
+t.textContent=p.text;t.setAttribute('x',p.x);t.setAttribute('y',p.ly);
+t.setAttribute('text-anchor',p.anchor);});
+crossDots.forEach(d=>{const p=placed[d.dataset.k];if(!p)return;
+d.setAttribute('cx',cx);d.setAttribute('cy',p.y);});
 if(read)read.innerHTML='<b>'+esc(graphReadout({day:Number(c.dataset.day),
 date:c.dataset.date,start:!!c.dataset.start,bal:Number(c.dataset.bal),
 cum:Number(c.dataset.cum),inflow:Number(c.dataset.inflow),
@@ -1504,11 +1536,25 @@ y=v=>H-bot-(v-lo)/(hi-lo)*(H-top-bot);
 const line=k=>rows.map(r=>x(r.i).toFixed(1)+','+y(r[k]).toFixed(1)).join(' ');
 const low=dayRows.length?dayRows.reduce((a,r)=>r.bal<a.bal?r:a,dayRows[0]):rows[0];
 const sel=rows[S.graphPt]!=null?rows[S.graphPt]:low;
-const bankAmt=(bank<0?'-':'')+Math.abs(Math.round(bank)).toLocaleString('en-US');
-const bankLabY=y(bank)>top+16?y(bank)-5:y(bank)+13;
+const crossItems=[{k:'bal',label:'Balance',value:sel.bal,y:y(sel.bal),color:'#1765cc'},
+{k:'bank',label:'Bank balance',value:bank,y:y(bank),color:'#d92d20'}];
+if(dailySales)crossItems.push({k:'sales',label:'Sales total',value:sel.sales,
+y:y(sel.sales),color:'#137333'});
+crossItems.push({k:'buffer',label:'Buffer',value:buffer,y:y(buffer),color:'#e8710a'});
+const crossPlaced={};graphCross(crossItems,x(sel.i)).forEach(p=>{crossPlaced[p.k]=p;});
+const crossHtml=crossItems.map(it=>{const p=crossPlaced[it.k];
+return'<circle class="gcrossdot" data-k="'+it.k+'" cx="'+x(sel.i).toFixed(1)
++'" cy="'+it.y.toFixed(1)+'" r="3" fill="'+it.color
++'" stroke="#fff" stroke-width="1.2" pointer-events="none"/>'
++'<text class="gcross'+(it.k==='bank'?' gbanklab':'')+'" data-k="'+it.k
++'" x="'+p.x.toFixed(1)+'" y="'+p.ly+'" text-anchor="'+p.anchor
++'" font-size="10" font-weight="500" fill="'+it.color
++'" pointer-events="none">'+esc(p.text)+'</text>';}).join('');
 const ticks=[0,Math.round((rows.length-1)/3),Math.round(2*(rows.length-1)/3),rows.length-1]
 .filter((v,i,a)=>a.indexOf(v)===i);
 let svg='<div class="graphwrap"><svg viewBox="0 0 '+W+' '+H+'" class="advgraph" data-graph="1" data-daily="'+(Number(dailySales)||0)
++'" data-bank="'+bank+'" data-buffer="'+buffer+'" data-ybank="'+y(bank).toFixed(1)
++'" data-ybuffer="'+y(buffer).toFixed(1)
 +'" role="img" aria-label="Future cash graph. Drag the day line to see each day balance.">'
 +'<polygon points="'+pad+','+y(0).toFixed(1)+' '+line('bal')+' '+(W-pad)+','+y(0).toFixed(1)+'" fill="#1765cc22"/>'
 +'<line x1="0" x2="'+W+'" y1="'+y(0).toFixed(1)+'" y2="'+y(0).toFixed(1)+'" stroke="#98a8bf" stroke-width="1"/>'
@@ -1517,16 +1563,14 @@ let svg='<div class="graphwrap"><svg viewBox="0 0 '+W+' '+H+'" class="advgraph" 
 +(dailySales?'<polyline fill="none" stroke="#137333" stroke-dasharray="5 4" stroke-width="2" points="'+line('sales')+'"/>':'')
 +'<line class="gbankline" x1="0" x2="'+W+'" y1="'+y(bank).toFixed(1)+'" y2="'+y(bank).toFixed(1)
 +'" stroke="#d92d20" stroke-width="2"/>'
-+'<text class="gbanklab" x="'+(low.i<rows.length/3?W-10:34)+'"'
-+(low.i<rows.length/3?' text-anchor="end"':'')+' y="'+bankLabY.toFixed(1)
-+'" font-size="9" font-weight="300" fill="#d92d20">'+esc(bankAmt)+'</text>'
 +'<polyline fill="none" stroke="#1765cc" stroke-width="2.5" points="'+line('bal')+'"/>'
 +'<line class="gdayline" x1="'+x(sel.i).toFixed(1)+'" x2="'+x(sel.i).toFixed(1)
 +'" y1="'+(top-8)+'" y2="'+(H-bot+6)+'" stroke="#6941c6" stroke-width="1.2"/>'
 +rows.map(r=>'<circle class="gpt" cx="'+x(r.i).toFixed(1)+'" cy="'+y(r.bal).toFixed(1)
 +'" r="10" fill="transparent" data-day="'+r.day+'" data-date="'+esc(r.date)
 +'" data-bal="'+r.bal+'" data-cum="'+r.cum+'" data-inflow="'+r.inflow
-+'" data-outflow="'+r.outflow+'"'+(r.start?' data-start="1"':'')
++'" data-outflow="'+r.outflow+'" data-sales="'+r.sales
++'" data-ysales="'+y(r.sales).toFixed(1)+'"'+(r.start?' data-start="1"':'')
 +' style="cursor:pointer"><title>Day '+r.day+' '+esc(r.date)+' '+esc(money(r.bal))+'</title></circle>').join('')
 +'<circle cx="'+x(low.i).toFixed(1)+'" cy="'+y(low.bal).toFixed(1)
 +'" r="6" fill="#7a271a" stroke="#fff" stroke-width="2" pointer-events="none"/>'
@@ -1541,12 +1585,13 @@ let svg='<div class="graphwrap"><svg viewBox="0 0 '+W+' '+H+'" class="advgraph" 
 +'" font-size="11" fill="#6941c6" pointer-events="none">‹</text>'
 +'<text class="gdayarr" x="'+(x(sel.i)+11).toFixed(1)+'" y="'+(y(sel.bal)+3).toFixed(1)
 +'" font-size="11" fill="#6941c6" pointer-events="none">›</text>'
++crossHtml
 +'<text class="gdaylab" x="'+Math.max(34,Math.min(306,x(sel.i))).toFixed(1)+'" y="12" text-anchor="middle"'
-+' font-size="9" font-weight="300" fill="#6941c6">Day '+sel.day
++' font-size="10" font-weight="500" fill="#6941c6">Day '+sel.day
 +(sel.start?' · Bank now':' · '+esc(sel.date))+'</text>'
 +ticks.map(i=>'<text x="'+x(i).toFixed(1)+'" y="'+(H-4)+'" text-anchor="'
 +(i===0?'start':i===rows.length-1?'end':'middle')
-+'" font-size="9" font-weight="300" class="gtick">Day '+i+'</text>').join('')
++'" font-size="9" font-weight="400" class="gtick">Day '+i+'</text>').join('')
 +'</svg>';
 const nb=Math.min(14,dayRows.length),per=Math.ceil(dayRows.length/nb),buckets=[];
 for(let i=0;i<dayRows.length;i+=per){const part=dayRows.slice(i,i+per);

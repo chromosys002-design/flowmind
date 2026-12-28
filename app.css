@@ -441,3 +441,5 @@ html.dark .addlist .xopt.on{background:#12233f}
 .gtick{fill:#667085}html.dark .gtick{fill:#a7b4cc}
 html.dark .gdaylab{fill:#b9a7f5}html.dark .gdayline{stroke:#b9a7f5}
 html.dark .gbanklab{fill:#f97066}html.dark .gbankline{stroke:#f97066}
+html.dark .gcross[data-k="bal"]{fill:#7db3f5}html.dark .gcross[data-k="sales"]{fill:#4cc38a}
+html.dark .gcross[data-k="buffer"]{fill:#ffa25e}
