@@ -1,5 +1,5 @@
 'use strict';
-const WEB_VER='2.0.37';const COPY='© '+new Date().getFullYear()+' ChromoSys';
+const WEB_VER='2.0.38';const COPY='© '+new Date().getFullYear()+' ChromoSys';
 function effVer(native){return verCmp(WEB_VER,native||'0')>0?WEB_VER:String(native||WEB_VER);}
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function verCmp(a,b){a=String(a||'0').split('.');b=String(b||'0').split('.');
@@ -75,6 +75,7 @@ contactName:r.contactName||(r.contact&&r.contact.name)||'',
 contactId:r.contactId||'',contactPhone:r.contactPhone||'',
 bankAccountId:r.bankAccountId||r.fromAccountId||r.toAccountId||'',
 balanceDue:r.balanceDue,dueDate:r.dueDate||r.date,status:r.status,approvalStatus:r.approvalStatus,
+action:r.action||'',entryKind:r.entryKind||'',
 detail:[r.detail,r.type&&statusWord(r.type),r.reason].filter(Boolean).join(' · ')});
 const one=r=>{const k=String(r.kind||r.entity||'ledger').toLowerCase().replace(/s$/,'');
 return to(kinds.includes(k)?k:'ledger',r);};
@@ -932,10 +933,10 @@ const truncHtml=list=>(list&&list.length)
 ?'<p class="err" role="alert">Very long lists: showing '+esc(list.join(', '))
 +'. Helpers may miss the rest. Use Search to see all.</p>':'';
 function busy(b){app.querySelectorAll('button').forEach(x=>x.disabled=!!b);}
-function askInline(b,msg,fn,extra){document.querySelectorAll('.inlineask').forEach(x=>x.remove());
+function askInline(b,msg,fn,extra,yesLabel){document.querySelectorAll('.inlineask').forEach(x=>x.remove());
 const d=document.createElement('div');d.className='inlineask';
 d.innerHTML='<p>'+esc(msg)+'</p><div class="actions" style="display:flex">'
-+'<button class="danger" data-a="askyes">Yes</button>'
++'<button class="danger" data-a="askyes">'+esc(yesLabel||'Yes')+'</button>'
 +'<button class="ghost" data-a="askno">Keep</button>'
 +(extra?'<button class="ghost" data-a="askextra">'+esc(extra[0])+'</button>':'')+'</div>';
 const host=(b&&b.closest&&b.closest('.entry,.card,form,#backbar'))||app;
@@ -1304,7 +1305,10 @@ tx:[{id:'8',kind:'cheque',type:'CHEQUE_OUTGOING',date:plusDays(-11),dueDate:plus
 {id:'5',kind:'cheque',type:'CHEQUE_INCOMING',date:today(),dueDate:plusDays(1),label:'Cheque 9002',chequeNo:'9002',contactId:'c1',contactName:'City Pharma',contactPhone:'0771234567',amount:'150000.00',status:'PENDING',bankAccountId:'b1'},
 {id:'3',kind:'ledger',type:'DEPOSIT',date:today(),label:'Cash sale',reason:'Cash sale',contactName:'',contactPhone:'0771234567',amount:'50000.00',status:null,bankAccountId:'b1'},
 {id:'6',kind:'ledger',type:'WITHDRAWAL',date:today(),label:'Petty cash',reason:'Petty cash',contactName:'',amount:'10000.00',status:null,bankAccountId:'b1'},
-{id:'7',kind:'ledger',type:'TRANSFER',date:today(),label:'Bank transfer',reason:'Bank transfer',contactName:'',amount:'25000.00',status:null,bankAccountId:'b1',fromAccountId:'b1',toAccountId:'b2'}],
+{id:'7',kind:'ledger',type:'TRANSFER',date:today(),label:'Bank transfer',reason:'Bank transfer',contactName:'',amount:'25000.00',status:null,bankAccountId:'b1',fromAccountId:'b1',toAccountId:'b2'},
+{id:'11',kind:'ledger',type:'BILL_PAYMENT',date:today(),label:'Seetu',reason:'Seetu',contactName:'Seetu',amount:'30000',approvalStatus:'APPROVED',fromAccountId:'b3'},
+{id:'12',kind:'bill',date:today(),dueDate:today(),label:'Bill Seetu 2026-12',billNo:'Seetu 2026-12',contactName:'Seetu',amount:'30000',balanceDue:'0',totalAmount:'30000',paidAmount:'30000',status:'PAID',approvalStatus:'APPROVED'},
+{id:'13',kind:'ledger',type:'WITHDRAWAL',date:today(),label:'Seetu',reason:'Seetu',contactName:'Seetu',amount:'30000',approvalStatus:'APPROVED',fromAccountId:'b3'}],
 hist:{series:Array.from({length:120},(_,i)=>{const bal=Math.round(980000+(1250000-980000)*i/119+Math.sin(i/6)*18000*(1-i/119));
 const prev=i?Math.round(980000+(1250000-980000)*(i-1)/119+Math.sin((i-1)/6)*18000*(1-(i-1)/119)):980000;
 const net=i?bal-prev:0;return{date:plusDays(i-119),inflow:String(Math.max(0,net)+20000),
@@ -1897,7 +1901,7 @@ const tlRows=timeline.split('</div>').filter(Boolean).map(x=>x+'</div>');
 const tlVisible=tc.story.timeline.length>7
 ?tlRows.slice(0,7).join('')+xpd('More dates · '+(tlRows.length-7),tlRows.slice(7).join(''),false)
 :timeline;
-const doc=(x,no,kind)=>txCard({id:x.id,kind:kind,label:x[no],contactId:x.contactId,contactName:x.contactName,contactPhone:x.contactPhone,amount:x.balanceDue,balanceDue:x.balanceDue,totalAmount:x.totalAmount,dueDate:x.dueDate,status:x.status||'UNPAID',approvalStatus:x.approvalStatus,noEdit:1});
+const doc=(x,no,kind)=>txCard({id:x.id,kind:kind,label:x[no],contactId:x.contactId,contactName:x.contactName,contactPhone:x.contactPhone,amount:x.balanceDue,balanceDue:x.balanceDue,totalAmount:x.totalAmount,dueDate:x.dueDate,status:x.status||'UNPAID',approvalStatus:x.approvalStatus});
 S.sharePer=perLabel;S.shareNet='NET '+money(story.netPos)+' · BANK '+money(story.bank);
 const closeKey='cp_close_'+today();let closeDone={};
 try{closeDone=JSON.parse(lsGet(closeKey)||'{}');}catch(e){}
@@ -2119,17 +2123,20 @@ const party=kind==='invoice'||(kind==='cheque'&&dir==='IN')?'Customer'
 const hist=ab('history','👤 History',k,'ghost cardbtn histbtn',party==='History'?'History':party+' history');
 const wa=ab('whatsapp','💬',k,'wabtn','WhatsApp');
 const waBtn=r.contactPhone?wa:'';
-if(String(r.approvalStatus||'').toUpperCase()==='PENDING')
-return '<div class="actions card-actions"><div class="actrow">'
-+ab('cardpdf','PDF',k,'ghost cardbtn')+hist+waBtn+'</div></div>';
 const bal=Number(r.balanceDue==null?(r.amount||r.totalAmount||0):r.balanceDue);
 const canEdit=!!(S.me&&S.me.user&&S.me.user.role==='ADMIN')&&!readOnly();
-const staffEdit=!canEdit&&!readOnly()
-&&String(r.approvalStatus||'APPROVED').toUpperCase()==='APPROVED';
-const editBtn=(!r.noEdit&&(canEdit||staffEdit)
-&&['invoice','bill','cheque'].includes(kind))
+// Edit+Delete all cards, past too (v2.0.38); staff=approval.
+const editKind=['invoice','bill','cheque','ledger'].includes(kind);
+const editBtn=(editKind&&!readOnly())
 ?ab('editentry','📝 Edit',k,'ghost cardbtn editbtn',
-canEdit?'Edit or delete':'Edit, admin approval needed'):'';
+canEdit?'Edit this record':'Edit, admin approval needed'):'';
+const delBtn=(editKind&&!readOnly())
+?ab('delentry','Delete',k,'ghost cardbtn delbtn',
+canEdit?'Delete this record':'Delete, admin approval needed'):'';
+if(String(r.approvalStatus||'').toUpperCase()==='PENDING')
+return '<div class="actions card-actions"><div class="actrow">'
++editBtn+delBtn+hist+waBtn+'</div><div class="actrow morerow">'
++ab('cardpdf','PDF',k,'ghost cardbtn smallbtn')+'</div></div>';
 let primary=[],more=[];
 if(!readOnly()){
 if(kind==='cheque'&&st==='PENDING')
@@ -2150,7 +2157,7 @@ more.push(ab('delphoto','✕Photo',k,'danger cardbtn smallbtn','Delete photo'));
 more.push(ab('cardpdf','PDF',k,'ghost cardbtn smallbtn'));
 const rows=[];
 if(primary.length)rows.push('<div class="actrow primaryrow">'+primary.join('')+'</div>');
-rows.push('<div class="actrow">'+editBtn+hist+waBtn+'</div>');
+rows.push('<div class="actrow">'+editBtn+delBtn+hist+waBtn+'</div>');
 if(more.length)rows.push('<div class="actrow morerow">'+more.join('')+'</div>');
 return '<div class="actions card-actions">'+rows.join('')+'</div>';}
 function cardName(r){if(r.contactName)return r.contactName;
@@ -2229,12 +2236,27 @@ async function vEdit(){load();try{await loadRefs();}catch(e){}
 const r=S.editRow||{},kind=String(r.kind||'').toLowerCase();
 const no=String(r.label||r.title||'').replace(/^(Invoice|Bill|Cheque)\s+/,'');
 const banks=(S.refs&&S.refs.banks)||[];
-const settled=isSettled(r)||Number(r.paidAmount)>0;
+const settled=isSettled(r)||Number(r.paidAmount)>0||kind==='ledger';
 const staff=!(S.me&&S.me.user&&S.me.user.role==='ADMIN');
-const warn=settled?'<p class="err" role="alert">Past / settled entry. '
-+(staff?'Save sends it for admin approval. Nothing changes until approved. '
+const approved=String(r.approvalStatus||'APPROVED').toUpperCase()==='APPROVED';
+const warn=(settled||approved)?'<p class="err" role="alert">Past / settled entry. '
++(staff&&approved?'Save sends it for admin approval. Nothing changes until approved. '
 :'Save reverses the old money and posts the new money. ')
 +'Bank balance, dashboard NET and calendar NET recalculate. History is saved.</p>':'';
+if(kind==='ledger'){const type=String(r.type||'').toUpperCase();
+const bankFld=(label,name,val)=>fld(label,xsel(name,xopts(banks,'id','bankName'),val||''));
+app.innerHTML='<h2>Edit '+esc(cardDirLabel(r).split(' ·')[0]||'Money record')+'</h2><div class="card">'+warn
++(r.contactName?'<p class="mut">'+esc(r.contactName)+'</p>':'')
++'<form data-form="editentry">'
++fld('Name / reason',inp('reason','text',r.reason||r.label||''))
++fld('Amount (you can type 50000+25000)','<input name="amount" type="text" class="calcamt" inputmode="decimal" required value="'+esc(r.amount||'')+'"><p class="mut calcval"></p>')
++fld('Date',inp('date','date',String(r.date||today()).slice(0,10),'1'))
++(type==='TRANSFER'?bankFld('From bank','fromAccountId',r.fromAccountId)+bankFld('To bank','toAccountId',r.toAccountId)
+:(type==='WITHDRAWAL'||type==='BILL_PAYMENT')?bankFld('Bank','fromAccountId',r.fromAccountId||r.bankAccountId)
+:(type==='DEPOSIT'||type==='INVOICE_PAYMENT')?bankFld('Bank','toAccountId',r.toAccountId||r.bankAccountId):'')
++'<button>Save</button></form>'
++'<div class="actions card-actions edit-actions"><div class="actrow"><button class="danger cardbtn delbtn" data-a="delentry" data-k="'+regCard(r)+'">Delete</button></div></div>'
++'</div>';return;}
 app.innerHTML='<h2>Edit '+esc(kindWord(kind))+'</h2><div class="card">'+warn+'<form data-form="editentry">'
 +fld('Number',inp('number','text',no,'1'))
 +fld('Amount (you can type 50000+25000)','<input name="amount" type="text" class="calcamt" inputmode="decimal" required value="'+esc(r.totalAmount||r.amount||'')+'"><p class="mut calcval"></p>')
@@ -2244,7 +2266,7 @@ app.innerHTML='<h2>Edit '+esc(kindWord(kind))+'</h2><div class="card">'+warn+'<f
 +fld('Money in or out',xsel('type',[['INCOMING','In'],['OUTGOING','Out']],txDirection(r)==='IN'?'INCOMING':'OUTGOING'))
 +'<p class="mut">Status:'+statusPill({kind:kind,status:r.status||'PENDING',dueDate:r.dueDate})+'</p>':'')
 +'<button>Save</button></form>'
-+(settled?'':'<div class="actions card-actions edit-actions"><div class="actrow"><button class="danger cardbtn" data-a="delentry" data-k="'+regCard(r)+'">Delete</button></div></div>')
++'<div class="actions card-actions edit-actions"><div class="actrow"><button class="danger cardbtn delbtn" data-a="delentry" data-k="'+regCard(r)+'">Delete</button></div></div>'
 +'</div>';}
 let txSeq=0,txTimer=null;
 const TX_SERVER_TYPE={invoice:'invoice',bill:'bill',chqIn:'CHEQUE_INCOMING',
@@ -2896,7 +2918,7 @@ items=items.concat(recurOcc(rec,today(),plusDays(reminderDays(S.me&&S.me.tenant&
 catch(e){}}
 app.innerHTML='<h2>Reminders</h2><div class="card"><p>Cash now <b>'+money(r&&r.currentBalance)+'</b></p>'
 +'<p class="mut">Cash after tomorrow: '+money(r&&r.projectedBalanceAfterTomorrow)+' \u00b7 '+items.length+' due within '+reminderDays((r&&r.reminderDays)!=null?r.reminderDays:S.me&&S.me.tenant&&S.me.tenant.reminderDays)+' days + overdue. 7 AM phone note.</p></div>'
-+'<div class="card">'+(items.length?items.map(i=>txCard(Object.assign({},i,{label:i.title,balanceDue:i.amount,noEdit:1}))).join('')
++'<div class="card">'+(items.length?items.map(i=>txCard(Object.assign({},i,{label:i.title,balanceDue:i.amount}))).join('')
 :'<p class="mut">Nothing due soon. Good.</p>')+'</div>'
 +xpd('Download','<button class="ghost" data-a="reportpdf">PDF</button>');
 S.report={name:'reminders',title:'Reminders Report',file:['Reminders','Due',today()],rows:items,filters:'Due soon \u2022 Sort-Due earliest'};
@@ -3380,7 +3402,20 @@ S.dup={contactId:r.contactId,contactName:r.contactName,
 amount:r.balanceDue==null?r.amount:r.balanceDue};go('add');}
 else if(a==='paydoc'){S.addFrom=true;addKind='billPay';
 S.payDocId=r.id;S.payAmount=r.balanceDue==null?r.amount:r.balanceDue;go('add');}
-else if(a==='editentry'){S.editRow=r;go('edit');}
+else if(a==='editentry'){
+if(kind==='ledger'&&['CHEQUE_CLEARANCE','CHEQUE_REVERSAL'].includes(String(r.type||'').toUpperCase())){
+if(demo||!r.referenceId){toast('Edit the cheque itself, so money is not counted twice.');}
+else{try{const rows=await table('cheques','tenant_id=eq.'+encodeURIComponent(tid())
++'&id=eq.'+encodeURIComponent(r.referenceId)
++'&select=id,cheque_no,contact_id,amount,issue_date,due_date,type,status,approval_status,bank_account_id,linked_invoice_id,linked_bill_id');
+const c=rows&&rows[0];if(!c)throw new Error('Cheque not found.');
+S.editRow={id:c.id,kind:'cheque',label:'Cheque '+c.cheque_no,chequeNo:c.cheque_no,
+contactId:c.contact_id,contactName:r.contactName,amount:c.amount,
+issueDate:c.issue_date,dueDate:c.due_date,type:c.type,status:c.status,
+approvalStatus:c.approval_status,bankAccountId:c.bank_account_id,
+linkedInvoiceId:c.linked_invoice_id,linkedBillId:c.linked_bill_id};go('edit');}
+catch(e){toast(e.message);}}}
+else{S.editRow=r;go('edit');}}
 else if(a==='duplicate'){
 const no=String(r.label||r.title||'').replace(/^(Invoice|Bill|Cheque)\s+/,'');
 const bump=/\d+$/.test(no)?no.replace(/\d+$/,m=>String(Number(m)+1).padStart(m.length,'0')):'';
@@ -3388,13 +3423,23 @@ S.addFrom=true;addKind=kind==='invoice'?'invoice':kind==='bill'?'bill':txDirecti
 S.dup={number:bump,amount:r.amount||r.totalAmount||r.balanceDue,contactId:r.contactId,
 bankAccountId:r.bankAccountId||r.fromAccountId||r.toAccountId};
 go('add');toast('Copy ready. Check it, then Save.');}
-else if(demo)toast('Demo only. Nothing is saved.');
 else if(a==='delentry'){
-toastUndo('Deleting '+kindWord(kind).toLowerCase()+'… Tap Undo to stop.',async()=>{
-try{await R('rpc_delete_entry',{p_kind:kind,p_id:r.id});
-S.refs=null;toast('Deleted');go(S.view,true);}
+const staffDel=!(S.me&&S.me.user&&S.me.user.role==='ADMIN')
+&&String(r.approvalStatus||'APPROVED').toUpperCase()==='APPROVED';
+const clearRow=kind==='ledger'
+&&['CHEQUE_CLEARANCE','CHEQUE_REVERSAL'].includes(String(r.type||'').toUpperCase());
+askInline(b,'Delete this '+(clearRow?'cheque':kindWord(kind).toLowerCase())+'? '
++(staffDel?'It sends for admin approval. Nothing changes until approved. '
+:'Bank balance, dashboard NET and calendar NET recalculate. '
++'Linked payment/cheque money is reversed too. History is saved.'),async()=>{
+if(demo){toast('Demo only. Nothing is saved.');return;}
+try{const res=await R('rpc_delete_entry',{p_kind:kind,p_id:r.id});
+S.refs=null;dcClear();
+toast(res&&res.approvalPending?'Sent for approval. Nothing changes until admin approves.':'Deleted');
+go(S.view==='edit'?((S.hist||[]).pop()||'tx'):S.view,true);}
 catch(e){toast(e.code==='NET'||e.code==='TIMEOUT'
-?'No internet. Delete was NOT saved. Try again when online.':e.message);}});}
+?'No internet. Delete was NOT saved. Try again when online.':e.message);}},null,'Delete');}
+else if(demo)toast('Demo only. Nothing is saved.');
 else if(a==='chqcancel'){const doCancel=()=>toastUndo(
 'Cancelling cheque… Tap Undo to stop.',async()=>{
 try{await R('rpc_cancel_cheque',{p_id:r.id});
@@ -3514,15 +3559,18 @@ else if(kind==='entry')await submitEntry(fd,g('mode')==='again');
 else if(kind==='editentry'){const r=S.editRow||{};
 const amtNum=calcExpr(g('amount'));
 if(!(amtNum>0))throw new Error('Amount must be more than 0. Type the amount.');
-if(g('dueDate')<g('issueDate'))
+const isLedger=String(r.kind||'').toLowerCase()==='ledger';
+if(!isLedger&&g('dueDate')<g('issueDate'))
 throw new Error('Pay / receive date cannot be before date given.');
 if(demo)toast('Demo only. Nothing is saved.');
 else{const res=await R('rpc_update_entry',{p_kind:String(r.kind||'').toLowerCase(),p_id:r.id,
-p_fields:{number:g('number'),amount:String(amtNum),issueDate:g('issueDate'),
+p_fields:isLedger?{amount:String(amtNum),date:g('date'),reason:g('reason'),
+fromAccountId:g('fromAccountId')||undefined,toAccountId:g('toAccountId')||undefined}
+:{number:g('number'),amount:String(amtNum),issueDate:g('issueDate'),
 dueDate:g('dueDate'),bankAccountId:g('bankAccountId')||undefined,
 type:g('type')||undefined}});
 toast(res&&res.approvalPending?'Sent for approval. Nothing changes until admin approves.':'Saved');}
-S.refs=null;const prev=(S.hist||[]).pop()||'tx';go(prev,true);}
+S.refs=null;dcClear();const prev=(S.hist||[]).pop()||'tx';go(prev,true);}
 else if(kind==='bank'){if(demo)toast('Demo only. Nothing is saved.');
 else{const buf=String(Math.max(0,Number(g('bufferAmount'))||0));
 const prim=g('isPrimary')==='on'?true:undefined;
