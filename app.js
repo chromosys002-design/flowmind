@@ -1,5 +1,5 @@
 'use strict';
-const WEB_VER='2.0.38';const COPY='© '+new Date().getFullYear()+' ChromoSys';
+const WEB_VER='2.0.39';const COPY='© '+new Date().getFullYear()+' ChromoSys';
 function effVer(native){return verCmp(WEB_VER,native||'0')>0?WEB_VER:String(native||WEB_VER);}
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function verCmp(a,b){a=String(a||'0').split('.');b=String(b||'0').split('.');
@@ -900,7 +900,35 @@ const out=new Array(items.length);
 sorted.forEach(it=>{out[it.i]={k:it.k,text:it.label+' '+graphAmt(it.value),
 x,anchor,ly:Math.round(it.ly*10)/10,y:it.y};});
 return out;}
-if(typeof module!=='undefined'&&module.exports)module.exports={realDate,amtParse,csvNorm,isSettled,recurOcc,txMatchQ,backupCounts,verOk,pinOk,cents,dedupeDocs,snapTrim,snapValid,SNAP_CAP,fmtMoney,esc,csvParse,csvMake,shortCode,monthGrid,txDirection,txLabel,normApprovals,dashKpis,forecastOverdue,pdfMake,pdfReport,pdfTotals,pdfDate,pdfShort,bankShort,pdfFitCols,waUrl,calcExpr,nextChequeNo,statusWord,kindWord,fieldWord,reminderDays,reminderTypes,reminderPick,reminderNotes,bestBank,verCmp,WEB_VER,effVer,safePlan,bankBufferTotal,bankDeleteMsg,bankIsPrimary,TX_IN,TX_SORT,TX_STATUS,TX_DEFAULT,txResetDefault,txInMatch,txStatusMatch,cardStatus,cardSoon,cardToday,statusPill,statusLabel,safeChequeAmt,sortTx,exportMeta,fileSlug,exportName,dashStory,decideHelpers,agingBuckets,topShare,dashHealth,scenarioNet,collectLateLow,applyDailySales,historyStats,dashOrder,dashLayout,periodWindow,TOP_DAYS,normTopDay,calDayEvents,calClean,calNet,calBalances,graphRows,graphIndexAt,graphReadout,graphAmt,graphCross,calNetShort,recurringNextDates,payWait,whatIf,queueMine,queueKeepAfterLogout,queueLabel,queueFull,QUEUE_MAX,DEAD_MAX,QUEUE_BYTES,pollShouldRun,pollHash,duePhrase,cardDirLabel,settingsMatch,SETTINGS_INDEX};
+// Break-even stars (B: today + future, owner 2026-12-29): gold star
+// where Balance crosses Buffer. Today star at Day 0 (Bank now) when
+// already below buffer ("Already below") or exactly on it
+// ("Break-even today"); no today star when above. Future star at
+// every later crossing/touch, position interpolated between days;
+// only the first future crossing is labelled, later stars stay
+// small/unlabelled so the graph does not clutter. Buffer = safety
+// money to keep in bank, not separate money.
+function graphStars(rows,buffer){buffer=Math.max(0,Number(buffer)||0);
+const list=(rows||[]).filter(r=>r&&isFinite(Number(r.bal)));
+if(!list.length)return[];
+const stars=[],d0=Number(list[0].bal)-buffer;
+if(d0<0)stars.push({kind:'today',i:0,day:0,date:list[0].date,
+label:'Already below',dir:null});
+else if(d0===0)stars.push({kind:'today',i:0,day:0,date:list[0].date,
+label:'Break-even today',dir:null});
+let labelled=false;
+for(let k=1;k<list.length;k++){
+const a=Number(list[k-1].bal)-buffer,b=Number(list[k].bal)-buffer;
+if(a===0)continue; // start point already starred (today / touch)
+if(b!==0&&((a<0&&b<0)||(a>0&&b>0)))continue; // no crossing
+const frac=b===0?1:a/(a-b),pos=(k-1)+frac;
+stars.push({kind:'future',i:Math.round(pos*1000)/1000,
+day:Math.round(pos*10)/10,date:list[k].date,
+label:labelled?'':'Break-even '+String(list[k].date||'').slice(5),
+dir:b>a?'up':'down'});
+labelled=true;}
+return stars;}
+if(typeof module!=='undefined'&&module.exports)module.exports={realDate,amtParse,csvNorm,isSettled,recurOcc,txMatchQ,backupCounts,verOk,pinOk,cents,dedupeDocs,snapTrim,snapValid,SNAP_CAP,fmtMoney,esc,csvParse,csvMake,shortCode,monthGrid,txDirection,txLabel,normApprovals,dashKpis,forecastOverdue,pdfMake,pdfReport,pdfTotals,pdfDate,pdfShort,bankShort,pdfFitCols,waUrl,calcExpr,nextChequeNo,statusWord,kindWord,fieldWord,reminderDays,reminderTypes,reminderPick,reminderNotes,bestBank,verCmp,WEB_VER,effVer,safePlan,bankBufferTotal,bankDeleteMsg,bankIsPrimary,TX_IN,TX_SORT,TX_STATUS,TX_DEFAULT,txResetDefault,txInMatch,txStatusMatch,cardStatus,cardSoon,cardToday,statusPill,statusLabel,safeChequeAmt,sortTx,exportMeta,fileSlug,exportName,dashStory,decideHelpers,agingBuckets,topShare,dashHealth,scenarioNet,collectLateLow,applyDailySales,historyStats,dashOrder,dashLayout,periodWindow,TOP_DAYS,normTopDay,calDayEvents,calClean,calNet,calBalances,graphRows,graphIndexAt,graphReadout,graphAmt,graphCross,graphStars,calNetShort,recurringNextDates,payWait,whatIf,queueMine,queueKeepAfterLogout,queueLabel,queueFull,QUEUE_MAX,DEAD_MAX,QUEUE_BYTES,pollShouldRun,pollHash,duePhrase,cardDirLabel,settingsMatch,SETTINGS_INDEX};
 if(typeof document!=='undefined'){(function(){
 const AUTH='https://ep-red-bonus-bi1lvl6z.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth';
 const DATA='https://ep-red-bonus-bi1lvl6z.apirest.c-5.ap-southeast-1.aws.neon.tech/neondb/rest/v1';
@@ -1500,7 +1528,7 @@ if(dot){dot.setAttribute('cx',cx);dot.setAttribute('cy',cy);}
 arr.forEach((a,k)=>{a.setAttribute('x',Number(cx)+(k?-16:11));
 a.setAttribute('y',Number(cy)+3);});
 if(lab){lab.textContent='Day '+c.dataset.day+(c.dataset.start?' \u00b7 Bank now':' \u00b7 '+c.dataset.date);
-lab.setAttribute('x',Math.max(34,Math.min(306,Number(cx))));}
+lab.setAttribute('x',Math.max(58,Math.min(282,Number(cx))));}
 const items=[{k:'bal',label:'Balance',value:Number(c.dataset.bal),y:Number(cy)},
 {k:'bank',label:'Bank balance',value:Number(svg.dataset.bank),y:Number(svg.dataset.ybank)}];
 if(daily)items.push({k:'sales',label:'Sales total',value:Number(c.dataset.sales),
@@ -1554,6 +1582,23 @@ return'<circle class="gcrossdot" data-k="'+it.k+'" cx="'+x(sel.i).toFixed(1)
 +'" x="'+p.x.toFixed(1)+'" y="'+p.ly+'" text-anchor="'+p.anchor
 +'" font-size="10" font-weight="500" fill="'+it.color
 +'" pointer-events="none">'+esc(p.text)+'</text>';}).join('');
+// Break-even stars B: today (already below / on buffer) + future
+// crossings. Small gold star, small normal-font label, no box.
+const starHtml=graphStars(rows,buffer).map(st=>{
+const sx=x(st.i),sy=y(buffer),todayStar=st.kind==='today';
+let anchor=todayStar?'start':(st.dir==='up'?'end':'start');
+if(sx<170)anchor='start';else if(sx>W-92)anchor='end';
+const lx=todayStar?sx+9:(anchor==='end'?sx-9:sx+9);
+const ly=Math.max(34,Math.min(H-8,todayStar?sy-17:sy-11));
+return'<text class="gstar" data-kind="'+st.kind+'" x="'+sx.toFixed(1)
++'" y="'+sy.toFixed(1)+'" text-anchor="middle" dy="0.35em"'
++' font-size="15" fill="#f2b705" stroke="#b8860b" stroke-width="0.6"'
++' pointer-events="none"><title>'+esc(st.label||'Break-even '
++String(st.date||'').slice(5))+'</title>\u2605</text>'
++(st.label?'<text class="gstarlab" data-kind="'+st.kind+'" x="'
++lx.toFixed(1)+'" y="'+ly.toFixed(1)+'" text-anchor="'+anchor
++'" font-size="10" font-weight="500" fill="#7a5b00"'
++' pointer-events="none">'+esc(st.label)+'</text>':'');}).join('');
 const ticks=[0,Math.round((rows.length-1)/3),Math.round(2*(rows.length-1)/3),rows.length-1]
 .filter((v,i,a)=>a.indexOf(v)===i);
 let svg='<div class="graphwrap"><svg viewBox="0 0 '+W+' '+H+'" class="advgraph" data-graph="1" data-daily="'+(Number(dailySales)||0)
@@ -1589,8 +1634,9 @@ let svg='<div class="graphwrap"><svg viewBox="0 0 '+W+' '+H+'" class="advgraph" 
 +'" font-size="11" fill="#6941c6" pointer-events="none">‹</text>'
 +'<text class="gdayarr" x="'+(x(sel.i)+11).toFixed(1)+'" y="'+(y(sel.bal)+3).toFixed(1)
 +'" font-size="11" fill="#6941c6" pointer-events="none">›</text>'
++starHtml
 +crossHtml
-+'<text class="gdaylab" x="'+Math.max(34,Math.min(306,x(sel.i))).toFixed(1)+'" y="12" text-anchor="middle"'
++'<text class="gdaylab" x="'+Math.max(58,Math.min(282,x(sel.i))).toFixed(1)+'" y="12" text-anchor="middle"'
 +' font-size="10" font-weight="500" fill="#6941c6">Day '+sel.day
 +(sel.start?' · Bank now':' · '+esc(sel.date))+'</text>'
 +ticks.map(i=>'<text x="'+x(i).toFixed(1)+'" y="'+(H-4)+'" text-anchor="'
@@ -1614,6 +1660,7 @@ return svg
 +'<span style="color:#6941c6">■</span> Drag day line '
 +'<span style="color:#137333">■</span> Sales total only '
 +'<span style="color:#e8710a">■</span> Buffer '+money(buffer)
++' <span style="color:#b8860b">\u2605</span> Break-even'
 +' · Drag ‹ › to move day</p>'
 +'<p class="graphpt"><b>'+esc(graphReadout(sel,dailySales,money))+'</b></p></div>'
 +'<div class="hbarsrow">'+bars+'</div>'
