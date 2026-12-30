@@ -444,3 +444,36 @@ html.dark .gdaylab{fill:#b9a7f5}html.dark .gdayline{stroke:#b9a7f5}
 html.dark .gbanklab{fill:#f97066}html.dark .gbankline{stroke:#f97066}
 html.dark .gcross[data-k="bal"]{fill:#7db3f5}html.dark .gcross[data-k="sales"]{fill:#4cc38a}
 html.dark .gcross[data-k="buffer"]{fill:#ffa25e}
+/* Super-admin easy tenant UI (v2.0.40): counts, search, chips,
+   payment-waiting + bank cards, each business own colour card. */
+.supsum{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:0 0 7px}
+.supsum .card{margin:0;padding:8px 10px}.supsum b{font-size:20px;display:block;line-height:1.15}
+.supsum small{color:var(--mut);font-size:12px}.supwarn{color:#b54708}.supbad{color:#c5221f}
+#superq{margin:0 0 7px}
+.supchips{display:flex;gap:5px;flex-wrap:wrap;margin:0 0 9px}
+.supchips .chip{padding:5px 11px;font-size:12.5px;font-weight:600}
+.supcard{border-left:5px solid #174ea6;border-radius:14px;padding:11px 12px}
+.supcard.suppay{border-left-color:#12805c}.supcard.supbank{border-left-color:#b54708}
+.suphead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.suphead h3{margin:0;font-size:15px;text-transform:uppercase}
+.suppay h3{color:#12805c}.supbank h3{color:#b54708}
+.suprow{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-top:7px}
+.suprow small{color:var(--mut);display:block;font-size:12.5px}
+.supamt{color:#12805c;white-space:nowrap}
+.suptag{background:#12805c;color:#fff;font-size:10.5px;font-weight:800;border-radius:5px;padding:2px 6px;vertical-align:2px}
+.supbtns{align-items:center}.supbtns>button{flex:0 0 auto;padding:7px 16px}.supbtns small{font-size:12px}
+.supdanger{color:var(--bad);background:var(--card);border:1px solid #d92d20}
+.supgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}
+.supbizhead{width:100%;background:none;color:var(--ink);display:flex;justify-content:space-between;align-items:flex-start;gap:10px;text-align:left;padding:0;font-size:15px}
+.supbizhead:active{background:none}
+.supbizhead small{color:var(--mut);display:block;font-size:12.5px;font-weight:400;margin-top:2px}
+.supopen{border-top:1px solid var(--line);margin-top:9px;padding-top:9px}
+.supbtns>.supdays{flex:0 0 64px}.supdays{width:64px;text-align:center;padding:6px}
+.pill.sup-trial{background:#fffaeb;color:#b54708;border:1px solid #f79009}
+.pill.sup-active,.pill.sup-wait{background:#e6f4ea;color:#12805c;border:1px solid #34a853}
+.pill.sup-stopped,.pill.sup-ended{background:#fff1f0;color:#c5221f;border:1px solid #d92d20}
+html.dark .pill.sup-trial{background:#3a2a10;color:#fdb022}
+html.dark .pill.sup-active,html.dark .pill.sup-wait{background:#12351f;color:#86efac}
+html.dark .pill.sup-stopped,html.dark .pill.sup-ended{background:#3d1714;color:#fca5a5}
+html.dark .supdanger{background:var(--card)}
+@media(max-width:560px){.supgrid{grid-template-columns:1fr}.supsum b{font-size:17px}}

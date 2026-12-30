@@ -1,5 +1,5 @@
 'use strict';
-const WEB_VER='2.0.39';const COPY='© '+new Date().getFullYear()+' ChromoSys';
+const WEB_VER='2.0.40';const COPY='© '+new Date().getFullYear()+' ChromoSys';
 function effVer(native){return verCmp(WEB_VER,native||'0')>0?WEB_VER:String(native||WEB_VER);}
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function verCmp(a,b){a=String(a||'0').split('.');b=String(b||'0').split('.');
@@ -928,7 +928,29 @@ label:labelled?'':'Break-even '+String(list[k].date||'').slice(5),
 dir:b>a?'up':'down'});
 labelled=true;}
 return stars;}
-if(typeof module!=='undefined'&&module.exports)module.exports={realDate,amtParse,csvNorm,isSettled,recurOcc,txMatchQ,backupCounts,verOk,pinOk,cents,dedupeDocs,snapTrim,snapValid,SNAP_CAP,fmtMoney,esc,csvParse,csvMake,shortCode,monthGrid,txDirection,txLabel,normApprovals,dashKpis,forecastOverdue,pdfMake,pdfReport,pdfTotals,pdfDate,pdfShort,bankShort,pdfFitCols,waUrl,calcExpr,nextChequeNo,statusWord,kindWord,fieldWord,reminderDays,reminderTypes,reminderPick,reminderNotes,bestBank,verCmp,WEB_VER,effVer,safePlan,bankBufferTotal,bankDeleteMsg,bankIsPrimary,TX_IN,TX_SORT,TX_STATUS,TX_DEFAULT,txResetDefault,txInMatch,txStatusMatch,cardStatus,cardSoon,cardToday,statusPill,statusLabel,safeChequeAmt,sortTx,exportMeta,fileSlug,exportName,dashStory,decideHelpers,agingBuckets,topShare,dashHealth,scenarioNet,collectLateLow,applyDailySales,historyStats,dashOrder,dashLayout,periodWindow,TOP_DAYS,normTopDay,calDayEvents,calClean,calNet,calBalances,graphRows,graphIndexAt,graphReadout,graphAmt,graphCross,graphStars,calNetShort,recurringNextDates,payWait,whatIf,queueMine,queueKeepAfterLogout,queueLabel,queueFull,QUEUE_MAX,DEAD_MAX,QUEUE_BYTES,pollShouldRun,pollHash,duePhrase,cardDirLabel,settingsMatch,SETTINGS_INDEX};
+
+// Super-admin tenant handling (v2.0.40): one easy Owner page.
+// Status key drives pill + filter chips; endingSoon = trial ends
+// within 7 days (counted on the Owner page, need-first).
+function superStatus(t,nowMs){const now=nowMs||Date.now();
+const st=String((t&&t.subscriptionStatus)||'').toUpperCase();
+const ends=st==='ACTIVE'?(t&&t.subscriptionEndsAt):(t&&t.trialEndsAt);
+const endMs=ends?Date.parse(ends):NaN;
+const daysLeft=isNaN(endMs)?null:Math.ceil((endMs-now)/86400000);
+if(t&&t.isLocked)return{key:'stopped',label:'Stopped',ends:ends||'',daysLeft:daysLeft,endingSoon:false};
+if(st==='ACTIVE'&&(isNaN(endMs)||endMs>now))return{key:'active',label:'Active',ends:ends||'',daysLeft:daysLeft,endingSoon:false};
+if(st==='TRIAL'&&!isNaN(endMs)&&endMs>now)return{key:'trial',label:'Free trial',ends:ends||'',daysLeft:daysLeft,endingSoon:daysLeft<=7};
+return{key:'ended',label:'Ended',ends:ends||'',daysLeft:daysLeft,endingSoon:false};}
+function superFilter(rows,q,filter,nowMs){const needle=String(q||'').trim().toLowerCase();
+return (rows||[]).filter(t=>{
+if(needle&&!String(t.businessName||t.name||'').toLowerCase().includes(needle))return false;
+if(!filter||filter==='all')return true;
+if(filter==='waiting')return !!t.pendingRequestId;
+return superStatus(t,nowMs).key===filter;});}
+function superCounts(rows,nowMs){const c={total:(rows||[]).length,waiting:0,endingSoon:0};
+(rows||[]).forEach(t=>{if(t.pendingRequestId)c.waiting++;
+if(superStatus(t,nowMs).endingSoon)c.endingSoon++;});return c;}
+if(typeof module!=='undefined'&&module.exports)module.exports={realDate,amtParse,csvNorm,isSettled,recurOcc,txMatchQ,backupCounts,verOk,pinOk,cents,dedupeDocs,snapTrim,snapValid,SNAP_CAP,fmtMoney,esc,csvParse,csvMake,shortCode,monthGrid,txDirection,txLabel,normApprovals,dashKpis,forecastOverdue,pdfMake,pdfReport,pdfTotals,pdfDate,pdfShort,bankShort,pdfFitCols,waUrl,calcExpr,nextChequeNo,statusWord,kindWord,fieldWord,reminderDays,reminderTypes,reminderPick,reminderNotes,bestBank,verCmp,WEB_VER,effVer,safePlan,bankBufferTotal,bankDeleteMsg,bankIsPrimary,TX_IN,TX_SORT,TX_STATUS,TX_DEFAULT,txResetDefault,txInMatch,txStatusMatch,cardStatus,cardSoon,cardToday,statusPill,statusLabel,safeChequeAmt,sortTx,exportMeta,fileSlug,exportName,dashStory,decideHelpers,agingBuckets,topShare,dashHealth,scenarioNet,collectLateLow,applyDailySales,historyStats,dashOrder,dashLayout,periodWindow,TOP_DAYS,normTopDay,calDayEvents,calClean,calNet,calBalances,graphRows,graphIndexAt,graphReadout,graphAmt,graphCross,graphStars,calNetShort,recurringNextDates,payWait,whatIf,queueMine,queueKeepAfterLogout,queueLabel,queueFull,QUEUE_MAX,DEAD_MAX,QUEUE_BYTES,pollShouldRun,pollHash,duePhrase,cardDirLabel,settingsMatch,SETTINGS_INDEX,superStatus,superFilter,superCounts};
 if(typeof document!=='undefined'){(function(){
 const AUTH='https://ep-red-bonus-bi1lvl6z.neonauth.c-5.ap-southeast-1.aws.neon.tech/neondb/auth';
 const DATA='https://ep-red-bonus-bi1lvl6z.apirest.c-5.ap-southeast-1.aws.neon.tech/neondb/rest/v1';
@@ -3030,7 +3052,7 @@ app.innerHTML='<h2>Payment plan</h2><div class="card">'+banner+'<p>Plan <b>'+esc
 +'<p class="mut">Banks '+esc(u.bankAccounts||0)+'/'+lim(l.bankAccounts)+' · Users '+esc(u.users||0)+'/'+lim(l.users)
 +' · Entries this month '+esc(u.documentsThisMonth||0)+'/'+lim(l.documentsThisMonth)+'</p>'
 +(b.businessPrice?'<p>Business plan: <b>'+esc(fmtMoney(b.businessPrice.amount,b.businessPrice.currency))+' / '+esc(b.businessPrice.period||'month')+'</b></p>':'')
-+(b.bankInstructions?'<p>'+esc(b.bankInstructions)+'</p>'
++(b.bankInstructions?'<p>'+esc(b.bankInstructions).replace(/\n/g,'<br>')+'</p>'
 :'<p class="err">Owner bank details not set yet. Do not pay yet. Ask the FlowMind owner.</p>')+'</div>'
 +(isAdmin()?'<div class="card"><h3 style="margin-top:0">I paid - tell us</h3>'
 +(pending.length?'<p class="mut">One payment is already waiting to check ('+esc(pending[0].reference)+'). Wait for approval before sending another.</p>':'')
@@ -3043,19 +3065,75 @@ app.innerHTML='<h2>Payment plan</h2><div class="card">'+banner+'<p>Plan <b>'+esc
 +b.paymentRequests.map(p=>'<div class="item"><div><b>'+esc(p.reference)+'</b><small>'+esc(String(p.createdAt||'').slice(0,10))+' · '+money(p.amount)+'</small></div><span class="pill warn">'+esc(statusWord(p.status))+'</span></div>').join('')+'</div>':'');
 }catch(e){app.innerHTML=errBox(e);}}
 async function vSuper(){const em=String(S.me&&S.me.user&&S.me.user.email||'').toLowerCase();
-if(em!=='chromosys002@gmail.com'){app.innerHTML='<h2>Owner</h2><div class="card">Owner only.</div>';return;}
-load();let rows=null,err=null;
-try{rows=asList(await rpc('rpc_super_tenants',{}),'tenants');}catch(e){err=e;}
-app.innerHTML='<h2>Owner · Businesses</h2><div class="card">'
-+'<p class="err">Owner bank details not set yet. Add them in the database update, never in the app code.</p>'
-+(err?'<p class="mut">Super-admin database tools are not switched on yet ('+esc(err.message)+'). Screen is ready: business list, approve payment (+30 days, exact plan price only), extend trial. Nothing was changed.</p>'
-:rows.length?rows.map(t=>'<div class="entry"><div class="item"><div><b>'+esc(t.businessName||t.name||t.id)+'</b><small>'
-+esc(statusWord(t.subscriptionStatus||''))+' · ends '+esc(String(t.subscriptionEndsAt||t.trialEndsAt||'').slice(0,10))
-+(t.pendingReference?' · payment '+esc(t.pendingReference)+' '+money(t.pendingAmount):'')+'</small></div></div>'
-+'<div class="actions">'
-+(t.pendingRequestId?'<button class="ok" data-a="superapprove" data-v="'+esc(t.id)+'" data-req="'+esc(t.pendingRequestId)+'" data-amt="'+esc(t.pendingAmount||'')+'">Approve</button>':'')
-+'<button class="ghost" data-a="supertrial" data-v="'+esc(t.id)+'">Extend</button></div></div>').join('')
-:'<p class="mut">No businesses yet.</p>')+'</div>';}
+if(!demo&&em!=='chromosys002@gmail.com'){app.innerHTML='<h2>Owner</h2><div class="card">Owner only.</div>';return;}
+load();let rows=null,err=null,ownerBank=null;
+if(demo){rows=[
+{id:'demo-delta',businessName:'DELTA PHARMACY',subscriptionStatus:'TRIAL',trialEndsAt:plusDays(194),users:1,pendingRequestId:'demo-pay',pendingReference:'FT26123456',pendingAmount:'2500.00',pendingCreatedAt:today()},
+{id:'demo-chromo',businessName:'ChromoSys',subscriptionStatus:'TRIAL',trialEndsAt:plusDays(6),users:1}];}
+else{try{const r=await rpc('rpc_super_tenants',{});
+rows=asList(r,'tenants');ownerBank=r&&r.ownerBank||null;}catch(e){err=e;}}
+S.superRows=rows||[];S.superBank=ownerBank;
+const q=S.superQ||'',filter=S.superFilter||'all',counts=superCounts(S.superRows);
+const shown=superFilter(S.superRows,q,filter);
+const waiting=S.superRows.filter(t=>t.pendingRequestId);
+const bankSet=!!(ownerBank&&ownerBank.accountNumber);
+const chip=(k,label)=>'<button class="chip'+(filter===k?' on':'')+'" data-a="superfilter" data-v="'+k+'">'+label+'</button>';
+const pill=t=>{const s=superStatus(t);
+return '<span class="pill sup-'+s.key+'">'+esc(s.label)+'</span>';};
+const meta=t=>{const s=superStatus(t);
+return esc(s.label)+(s.ends?' · ends '+esc(String(s.ends).slice(0,10)):'')
++(s.key==='trial'&&s.daysLeft!=null?' · '+esc(s.daysLeft)+' day(s) left':'')
++' · '+esc(t.users==null?0:t.users)+' user'+(Number(t.users)===1?'':'s');};
+app.innerHTML='<h2>👑 Owner · Businesses</h2>'
++'<p class="mut">All tenants, one page. Tap a business to open it.</p>'
++(err?'<div class="card"><p class="mut">Super-admin database tools are not switched on yet ('+esc(err.message)+'). Screen is ready: payment approve/reject, extend trial, stop/start, your bank details. Nothing was changed.</p></div>':'')
++'<div class="supsum"><div class="card"><b>'+counts.total+'</b><small>Businesses</small></div>'
++'<div class="card"><b class="supwarn">'+counts.waiting+'</b><small>Payment waiting</small></div>'
++'<div class="card"><b class="supbad">'+counts.endingSoon+'</b><small>Trial ending soon</small></div></div>'
++'<input id="superq" type="search" placeholder="Search business name…" value="'+esc(q)+'" aria-label="Search business name">'
++'<div class="supchips">'+chip('all','All')+chip('waiting','Waiting')+chip('trial','Trial')
++chip('active','Active')+chip('stopped','Stopped')+'</div>'
++(waiting.length?'<div class="card supcard suppay"><div class="suphead"><h3>💰 Payment waiting</h3>'
++'<span class="pill sup-wait">Check first</span></div>'
++waiting.map(t=>'<div class="suprow"><div><b>'+esc(t.businessName||t.name||t.id)+'</b>'
++(demo?' <span class="suptag">EXAMPLE</span>':'')
++'<small>Slip / ref: '+esc(t.pendingReference||'')
++(t.pendingCreatedAt?' · '+esc(String(t.pendingCreatedAt).slice(0,10)):'')
++(t.pendingNote?' · '+esc(t.pendingNote):'')+'</small></div>'
++'<b class="supamt">'+money(t.pendingAmount)+'</b></div>'
++'<div class="actions supbtns"><button class="ok" data-a="superapprove" data-v="'+esc(t.id)
++'" data-req="'+esc(t.pendingRequestId)+'" data-amt="'+esc(t.pendingAmount||'')+'">Approve</button>'
++'<button class="ghost supdanger" data-a="superreject" data-v="'+esc(t.id)
++'" data-req="'+esc(t.pendingRequestId)+'">Reject</button>'
++'<small class="mut">Approve = Active +30 days</small></div>').join('')+'</div>':'')
++'<div class="card supcard supbank"><div class="suphead"><h3>🏦 Your bank details</h3>'
++'<span class="pill '+(bankSet?'sup-active':'sup-trial')+'">'+(bankSet?'Set':'Not set')+'</span></div>'
++(bankSet?'<p class="mut">Users see these on their Payment plan page.</p>'
+:'<p class="err">Users cannot pay yet. Type once here — users see it on their Payment plan page.</p>')
++'<form data-form="ownerbank"><div class="supgrid">'
++'<div>'+fld('Bank',inp('bankName','text',ownerBank&&ownerBank.bankName||'','1','e.g. HNB'))+'</div>'
++'<div>'+fld('Account name',inp('accountName','text',ownerBank&&ownerBank.accountName||'','1','Your name / ChromoSys'))+'</div>'
++'<div>'+fld('Account number',inp('accountNumber','text',ownerBank&&ownerBank.accountNumber||'','1','Account number'))+'</div>'
++'<div>'+fld('Branch',inp('branch','text',ownerBank&&ownerBank.branch||'','','Branch'))+'</div>'
++'</div><button>Save</button><p class="mut">Important — Save button kept. Never in app code.</p></form></div>'
++(shown.length?shown.map(t=>{const open=S.superOpen===t.id;const s=superStatus(t);
+return '<div class="card supcard supbiz"><button class="supbizhead" data-a="supertoggle" data-v="'+esc(t.id)
++'" aria-expanded="'+(open?'true':'false')+'"><span><b>'+esc(t.businessName||t.name||t.id)+'</b>'
++'<small>'+meta(t)+'</small></span>'+pill(t)+'</button>'
++(open?'<div class="supopen"><div class="actions supbtns"><span class="mut"><b>Extend</b></span>'
++'<input class="supdays" type="number" min="1" max="365" value="30" data-days="'+esc(t.id)+'" aria-label="Extend days">'
++'<span class="mut">days</span>'
++'<button class="ghost" data-a="supertrial" data-v="'+esc(t.id)+'">Extend</button>'
++(t.isLocked?'<button class="ok" data-a="superstop" data-v="'+esc(t.id)+'" data-lock="0">Start</button>'
+:'<button class="ghost supdanger" data-a="superstop" data-v="'+esc(t.id)+'" data-lock="1">Stop</button>')
++'<button class="ghost" data-a="superhist" data-v="'+esc(t.id)+'">History</button></div>'
++'<p class="mut">Stop = read-only, data safe. Start again any time. Every action saved in History.</p>'
++(S.superHistId===t.id?'<div class="suphist">'+((S.superHist||[]).length
+?S.superHist.map(h=>'<div class="item"><div><b>'+esc(h.summary||h.action||'')+'</b><small>'
++esc(String(h.createdAt||'').slice(0,16).replace('T',' '))+'</small></div></div>').join('')
+:'<p class="mut">No owner actions yet.</p>')+'</div>':'')
++'</div>':'')+'</div>';}).join('')
+:'<div class="card"><p class="mut">'+(S.superRows.length?'No business matches. Clear search or tap All.':'No businesses yet.')+'</p></div>');}
 async function vAudit(more){if(!isAdmin()){app.innerHTML='<h2>History log</h2><div class="card">Admin only.</div>';return;}
 if(!more){S.auditRows=[];S.auditTotal=null;load();}
 try{const off=S.auditRows.length;
@@ -3548,14 +3626,36 @@ else if(a==='userrole'){busy(1);const role=document.querySelector('[data-role="'
 if(!demo)await R('rpc_update_member',{p_user_id:v,p_role:role,p_locked:null,p_name:null});toast('Saved.');vUsers();}
 else if(a==='userlock'){busy(1);
 if(!demo)await R('rpc_update_member',{p_user_id:v,p_role:null,p_locked:b.dataset.lock==='1',p_name:null});toast('Saved');vUsers();}
+else if(a==='superfilter'){S.superFilter=v;vSuper();}
+else if(a==='supertoggle'){S.superOpen=S.superOpen===v?null:v;vSuper();}
 else if(a==='superapprove'){const price=S.planPrice||2500;
 if(Number(b.dataset.amt)!==price){toast('Amount is not the plan price ('+money(price)+'). Not approved.');return;}
 askInline(b,'Approve this payment? Plan gets +30 days.',async()=>{
+if(demo){toast('Demo only. Nothing is saved.');return;}
 await rpc('rpc_super_approve_payment',{p_tenant_id:v,p_request_id:b.dataset.req});
 toast('Approved. +30 days.');dcClear();vSuper();});}
-else if(a==='supertrial')askInline(b,'Extend trial by 30 days?',async()=>{
-await rpc('rpc_super_extend_trial',{p_tenant_id:v,p_days:30});
-toast('Trial extended 30 days.');dcClear();vSuper();});
+else if(a==='superreject')askInline(b,'Reject this payment? Plan does not change. User can send again.',async()=>{
+if(demo){toast('Demo only. Nothing is saved.');return;}
+await rpc('rpc_super_reject_payment',{p_tenant_id:v,p_request_id:b.dataset.req});
+toast('Rejected.');dcClear();vSuper();});
+else if(a==='supertrial'){const inpEl=document.querySelector('[data-days="'+CSS.escape(v)+'"]');
+const days=Math.round(Number(inpEl&&inpEl.value)||0);
+if(days<1||days>365){toast('Days must be 1 to 365.');return;}
+askInline(b,'Extend trial by '+days+' days?',async()=>{
+if(demo){toast('Demo only. Nothing is saved.');return;}
+await rpc('rpc_super_extend_trial',{p_tenant_id:v,p_days:days});
+toast('Trial extended '+days+' days.');dcClear();vSuper();});}
+else if(a==='superstop'){const stop=b.dataset.lock==='1';
+askInline(b,stop?'Stop this business? Read-only, data safe. Start again any time.'
+:'Start this business again?',async()=>{
+if(demo){toast('Demo only. Nothing is saved.');return;}
+await rpc('rpc_super_set_locked',{p_tenant_id:v,p_locked:stop});
+toast(stop?'Stopped. Read-only.':'Started again.');dcClear();vSuper();});}
+else if(a==='superhist'){busy(1);
+if(demo){S.superHistId=v;S.superHist=[{summary:'Demo owner action',createdAt:today()}];}
+else{const r=await rpc('rpc_super_history',{p_tenant_id:v});
+S.superHistId=v;S.superHist=asList(r,'items');}
+vSuper();}
 else if(a==='userremove')askInline(b,'Remove this user from the business? Their entries stay.',async()=>{
 if(!demo)await R('rpc_remove_member',{p_user_id:v});
 toast('User removed.');dcClear();vUsers();});
@@ -3672,6 +3772,14 @@ S.me=null;S.refs=null;dcClear();snapClear();
 try{localStorage.removeItem('cp_tenant_id');}catch(e){}
 toast('Business deleted.');vAuth('signup');}
 catch(e){toast(e.message);}});}
+else if(kind==='ownerbank'){
+if(!g('bankName').trim()||!g('accountName').trim()||!g('accountNumber').trim())
+throw new Error('Bank, account name and account number are needed.');
+if(demo)toast('Demo only. Nothing is saved.');
+else{await rpc('rpc_super_save_bank',{p_bank_name:g('bankName').trim(),
+p_account_name:g('accountName').trim(),p_account_number:g('accountNumber').trim(),
+p_branch:g('branch').trim()||undefined});
+toast('Bank details saved. Users can pay now.');dcClear();vSuper();}}
 else if(kind==='support'){if(!demo)await R('rpc_support',{p_subject:g('subject'),p_message:g('message')});
 toast('Message sent. Thank you.');go('more');}
 else if(kind==='restorepick'){const file=fd.get('file');
@@ -3755,6 +3863,10 @@ if(e.target.classList&&e.target.classList.contains('xfilter')){
 const q=e.target.value.trim().toLowerCase();
 e.target.closest('.xpd-b').querySelectorAll('.xopt').forEach(o=>{
 o.style.display=!q||o.textContent.toLowerCase().includes(q)?'':'none';});return;}
+if(e.target.id==='superq'){S.superQ=e.target.value;
+const pos=e.target.selectionStart;vSuper();
+const el=document.getElementById('superq');if(el){el.focus();
+try{el.setSelectionRange(pos,pos);}catch(x){}}return;}
 if(e.target.id==='setfind'){S.setFind=e.target.value;
 const m=settingsMatch(S.setFind);
 const note=document.getElementById('setnote');
